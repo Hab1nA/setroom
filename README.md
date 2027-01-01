@@ -13,6 +13,7 @@
 - 登录改为单一乐队访问 Key，签发 Bearer token（前端与 API 不同源，无法使用 `__Host` Cookie）。
 - 新增公开只读接口 `/api/public/live` 与跨域白名单。
 - 新增「日程」轻量日历：月视图 + 选中日详情 + 「接下来」列表；支持自定义 排练 / 演出 / 其他 日程（可选时间、地点、备注），并自动显示「未来演出」中的计划中/已完成演出（可点击跳转演出详情）。日程仅内部可见，不进入公开接口；JSON 备份新增可选 `schedule` 字段（旧备份恢复时保留现有日程）。
+- 新增「资料」只读文件库：浏览 violet HDD 上的 `00数据备份/霓虹折叠 Backup`（`FILES_ROOT` 可覆盖），支持文件夹层级、当前目录搜索、图片缩略图（violet 本机 Pillow 生成并缓存到 `data/thumbs/`）、图片/视频/音频/PDF/文本在线预览与下载（支持 Range）。列表接口需乐队 Bearer 登录；`/api/files/raw` 与 `/api/files/thumb` 使用路径绑定的短时 HMAC 签名 URL（不把 session token 放进 URL），路径解析禁止 `..` 与符号链接逃逸。
 - 前端视觉系统改为与官网一致的纸色 / 墨色 / 霓虹青品红配色，复用官网字体子集与官方 LOGO。
 - 新增 `server/import-backup.mjs` 导入上游网页版 v4 JSON 备份。
 

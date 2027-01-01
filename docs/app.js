@@ -11,9 +11,10 @@ let lastTokenRefresh = 0;
 const readonly = false;
 const editor = $('#editor');
 let state = {songs: [], performances: [], wishlist: [], schedule: [], members: [], generation: ''};
-let view = ['calendar', 'songs', 'history', 'wishlist'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'upcoming';
+let view = ['calendar', 'songs', 'history', 'wishlist', 'files'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'upcoming';
 let calMonth = today().slice(0, 7);
 let selectedDate = today();
+let filesState = {path: '', entries: [], breadcrumb: [{name: '资料', path: ''}], loading: false, loaded: false, error: '', query: ''};
 let detailId = null;
 let dirty = false;
 let stopped = false;
@@ -365,6 +366,89 @@ function openSchedule(id, datePrefill) {
   editor.showModal();
 }
 
+const fmtSize = bytes => {
+  if (bytes == null) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB', 'TB']; let n = bytes / 1024, i = 0;
+  while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+  return `${n >= 10 ? n.toFixed(0) : n.toFixed(1)} ${units[i]}`;
+};
+const fmtMtime = ms => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const FILE_KIND_LABEL = {image: '图片', video: '视频', audio: '音频', pdf: 'PDF', text: '文本', design: '设计源文件', doc: '文档', archive: '压缩包', other: '文件'};
+const fileUrl = (endpoint, entry, extra = '') => `${API_BASE}${endpoint}?path=${encodeURIComponent(entry.path)}&sig=${encodeURIComponent(entry.sig || '')}${extra ? '&' + extra : ''}`;
+const filesFiltered = () => {
+  const q = filesState.query.trim().toLowerCase();
+  return q ? filesState.entries.filter(e => e.name.toLowerCase().includes(q)) : filesState.entries;
+};
+function filesMetaText(entries) {
+  const total = filesState.entries.reduce((n, e) => n + (e.size || 0), 0);
+  return filesState.query ? `显示 ${entries.length} / ${filesState.entries.length} 项` : `${filesState.entries.length} 项${total ? ` · ${fmtSize(total)}` : ''}`;
+}
+async function loadFiles(path) {
+  filesState.loading = true; filesState.error = '';
+  filesState.path = path || ''; filesState.query = '';
+  render();
+  try {
+    const data = await request('/api/files?path=' + encodeURIComponent(filesState.path));
+    filesState.entries = data.entries || [];
+    filesState.breadcrumb = data.breadcrumb || [{name: '资料', path: ''}];
+    filesState.path = data.path || '';
+    filesState.loaded = true;
+  } catch (e) {
+    filesState.error = e.message || '读取资料目录失败';
+    filesState.loaded = false;
+  } finally {
+    filesState.loading = false;
+    render();
+  }
+}
+function filesGridHTML(entries) {
+  if (!entries.length) return filesState.query
+    ? '<div class="empty files-empty"><div class="empty-icon">⌕</div><h2>没有匹配的文件</h2><p>试试其他关键词，或清空搜索。</p></div>'
+    : '<div class="empty files-empty"><div class="empty-icon">◫</div><h2>这个文件夹是空的</h2><p>这里暂时没有可显示的资料。</p></div>';
+  return `<div class="file-grid">${entries.map(e => e.type === 'dir'
+    ? `<button class="file-card is-dir" type="button" data-action="files-open" data-path="${E(e.path)}"><span class="file-thumb folder" aria-hidden="true"><span class="folder-glyph">▱</span></span><span class="file-name">${E(e.name)}</span><span class="file-meta">文件夹${e.count != null ? ` · ${e.count} 项` : ''}</span></button>`
+    : `<button class="file-card" type="button" data-action="files-preview" data-path="${E(e.path)}"><span class="file-thumb kind-${E(e.kind)}">${e.kind === 'image' ? `<img loading="lazy" decoding="async" src="${E(fileUrl('/api/files/thumb', e))}" alt="">` : ''}<span class="file-ext-badge">${E((e.ext || 'file').toUpperCase())}</span></span><span class="file-name">${E(e.name)}</span><span class="file-meta">${E(fmtSize(e.size))} · ${E(fmtMtime(e.mtime))}</span></button>`
+  ).join('')}</div>`;
+}
+function renderFiles() {
+  const header = shellHeader('资料', 'BAND ARCHIVE', '乐队的备份、设计源文件与演出资料，只读共享自 violet NAS。', '<button class="button" type="button" data-action="files-refresh">刷新</button>');
+  if (filesState.error) return header + emptyState('无法读取资料', E(filesState.error), '<button class="button primary" type="button" data-action="files-refresh">重试</button>');
+  if (!filesState.loaded) return header + '<div class="empty files-empty"><div class="empty-icon">◫</div><h2>正在读取资料…</h2><p>从 violet NAS 获取文件列表</p></div>';
+  const crumbs = filesState.breadcrumb.map((c, i) => i === filesState.breadcrumb.length - 1
+    ? `<span class="crumb-current" aria-current="page">${E(c.name)}</span>`
+    : `<button class="file-crumb" type="button" data-action="files-open" data-path="${E(c.path)}">${E(c.name)}</button><span class="crumb-sep" aria-hidden="true">/</span>`).join('');
+  const entries = filesFiltered();
+  return header + `<div class="files-panel">
+    <div class="files-toolbar">
+      <nav class="file-crumbs" aria-label="文件夹路径">${crumbs}</nav>
+      <div class="files-tools"><div class="search"><input id="files-search" aria-label="在当前文件夹搜索" placeholder="在当前文件夹搜索…" value="${E(filesState.query)}"></div><span class="files-meta" id="files-meta">${E(filesMetaText(entries))}</span></div>
+    </div>
+    <div id="files-results">${filesGridHTML(entries)}</div>
+  </div>`;
+}
+function openFilePreview(entry) {
+  const dlg = $('#file-dialog'); if (!dlg) return;
+  const rawUrl = fileUrl('/api/files/raw', entry);
+  const dlUrl = fileUrl('/api/files/raw', entry, 'dl=1');
+  const kindLabel = FILE_KIND_LABEL[entry.kind] || '文件';
+  let body;
+  if (entry.kind === 'image') body = `<div class="file-preview-media"><img src="${E(rawUrl)}" alt="${E(entry.name)}"></div>`;
+  else if (entry.kind === 'video') body = `<div class="file-preview-media"><video controls preload="metadata" src="${E(rawUrl)}"></video></div>`;
+  else if (entry.kind === 'audio') body = `<div class="file-preview-audio-wrap"><audio controls preload="metadata" src="${E(rawUrl)}"></audio></div>`;
+  else if (entry.kind === 'pdf') body = `<iframe class="file-preview-pdf" src="${E(rawUrl)}" title="${E(entry.name)}"></iframe>`;
+  else if (entry.kind === 'text') {
+    body = '<pre class="file-preview-text" id="file-preview-text">正在读取文本…</pre>';
+    fetch(rawUrl, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('读取失败'); return r.text(); })
+      .then(text => { const el = $('#file-preview-text'); if (el) el.textContent = text.length > 300000 ? text.slice(0, 300000) + '\n…（内容过长，仅显示前 300000 字符）' : text; })
+      .catch(err => { const el = $('#file-preview-text'); if (el) el.textContent = '无法预览此文本：' + err.message + '，请下载查看。'; });
+  } else {
+    body = `<div class="file-preview-unsupported"><span class="file-ext-badge kind-${E(entry.kind)}">${E((entry.ext || 'FILE').toUpperCase())}</span><p>${E(kindLabel)}暂不支持在线预览，请下载后查看。</p></div>`;
+  }
+  $('#file-dialog-content').innerHTML = `<div class="file-dialog-head"><div><p class="eyebrow">${E(kindLabel)}</p><h2 id="file-dialog-title">${E(entry.name)}</h2><p class="file-dialog-meta">${E(fmtSize(entry.size))} · ${E(fmtMtime(entry.mtime))}</p></div><button type="button" class="icon-button file-dialog-close" data-action="close-file" aria-label="关闭预览">✕</button></div><div class="file-dialog-body">${body}</div><div class="file-dialog-foot"><span class="muted tiny">只读资料 · 来自 violet NAS</span><a class="button primary" href="${E(dlUrl)}" download>下载文件</a></div>`;
+  if (!dlg.open) dlg.showModal();
+}
+
 function renderDetail(event) {
   const history = event.status === '已完成';
   const warnings = !history ? event.items.filter(i => i.current_status !== '可演') : [];
@@ -383,12 +467,16 @@ function render() {
   $('#wishlist-count').textContent = state.wishlist.length;
   $('#history-count').textContent = state.performances.filter(e=>e.status==='已完成').length;
   const todayStr = today();
-  $('#calendar-count').textContent = (state.schedule || []).filter(s => s.date >= todayStr).length + state.performances.filter(e => e.status === '计划中' && e.date >= todayStr).length;
+  const calCount = $('#calendar-count');
+  if (calCount) calCount.textContent = (state.schedule || []).filter(s => s.date >= todayStr).length + state.performances.filter(e => e.status === '计划中' && e.date >= todayStr).length;
+  const filesCount = $('#files-count');
+  if (filesCount) filesCount.textContent = filesState.loaded ? filesState.entries.length : (filesState.loading ? '…' : '0');
   $$('nav button').forEach(b=>{b.classList.toggle('active',b.dataset.view===view);b.setAttribute('aria-current',b.dataset.view===view?'page':'false');});
-  $('#breadcrumb').textContent = `工作空间 / ${{upcoming:'未来演出',calendar:'日程',songs:'曲库',history:'历史记录',wishlist:'愿望单'}[view]}${detailId?' / 演出详情':''}`;
+  $('#breadcrumb').textContent = `工作空间 / ${{upcoming:'未来演出',calendar:'日程',songs:'曲库',history:'历史记录',wishlist:'愿望单',files:'资料'}[view]}${detailId?' / 演出详情':''}`;
   const event = detailId && eventById(detailId);
   if (!event) detailId = null;
-  $('#content').innerHTML = event ? renderDetail(event) : view === 'songs' ? renderSongs() : view === 'wishlist' ? renderWishes() : view === 'calendar' ? renderCalendar() : renderEvents();
+  $('#content').innerHTML = event ? renderDetail(event) : view === 'songs' ? renderSongs() : view === 'wishlist' ? renderWishes() : view === 'calendar' ? renderCalendar() : view === 'files' ? renderFiles() : renderEvents();
+  if (!event && view === 'files' && !filesState.loading && !filesState.loaded && !filesState.error) loadFiles(filesState.path || '');
 }
 
 function editorHeader(title, subtitle) {
@@ -498,6 +586,10 @@ async function action(name, el) {
     } finally {el.disabled=false;}
     return;
   }
+  if(name==='files-open') { await loadFiles(el.dataset.path || ''); return; }
+  if(name==='files-refresh') { filesState.loaded=false; await loadFiles(filesState.path || ''); return; }
+  if(name==='files-preview') { const entry=filesState.entries.find(e=>e.path===el.dataset.path); if(entry)openFilePreview(entry); return; }
+  if(name==='close-file') { $('#file-dialog')?.close(); return; }
   if(name==='new-schedule')return openSchedule(null, el.dataset.date);
   if(name==='edit-schedule')return openSchedule(id);
   if(name==='delete-schedule') {
@@ -608,6 +700,7 @@ document.addEventListener('submit',event=>{if(['song-form','event-form','wish-fo
 document.addEventListener('input',event=>{
   const el=event.target;
   if(el.id==='search') { filters[view].q=el.value; $('#results').innerHTML=view==='songs'?songTable(visibleSongs()):view==='wishlist'?wishTable(visibleWishes()):eventTable(visibleEvents()); }
+  if(el.id==='files-search'){ filesState.query=el.value; const entries=filesFiltered(); const results=$('#files-results'); if(results)results.innerHTML=filesGridHTML(entries); const meta=$('#files-meta'); if(meta)meta.textContent=filesMetaText(entries); }
   if(el.id==='picker-search')renderPicker();
   if(editor.contains(el) && dialogKind!=='backup' && !['picker-search','picker-all'].includes(el.id))dirty=true;
   if(el.dataset.note!==undefined)draft.items[Number(el.dataset.note)].note=el.value;
@@ -635,7 +728,13 @@ $('#quit').addEventListener('click',()=>run(async()=>{
   stopped=true; dirty=false; location.replace('./login.html');
 }));
 window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
-window.addEventListener('hashchange',()=>{if(!detailId&&!stopped){view=['calendar','songs','history','wishlist'].includes(location.hash.slice(1))?location.hash.slice(1):'upcoming';render();}});
+const fileDialog = $('#file-dialog');
+if (fileDialog) {
+  fileDialog.addEventListener('click', event => { if (event.target === fileDialog) fileDialog.close(); });
+  fileDialog.addEventListener('close', () => { const box = $('#file-dialog-content'); if (box) box.innerHTML = ''; });
+}
+document.addEventListener('error', event => { const t = event.target; if (t && t.tagName === 'IMG' && t.closest && t.closest('.file-thumb')) t.remove(); }, true);
+window.addEventListener('hashchange',()=>{if(!detailId&&!stopped){view=['calendar','songs','history','wishlist','files'].includes(location.hash.slice(1))?location.hash.slice(1):'upcoming';render();}});
 window.addEventListener('focus',()=>{
   if(editor.open||stopped)return;
   if(Date.now()-lastTokenRefresh > 60*60*1000)run(()=>refreshToken().then(refresh));

@@ -1,6 +1,7 @@
 // Single-band auth: one shared band Key, Bearer token in Authorization header.
 // (Upstream used a __Host cookie; the static frontend is on another origin,
 // so the signed session token travels as a Bearer token instead.)
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { AppError } from './store.js';
 const encoder = new TextEncoder();
 export const SESSION_LIFETIME = 12 * 60 * 60;
@@ -51,4 +52,25 @@ export async function session(request,env) {
     const valid=await crypto.subtle.verify('HMAC',await key(sessionSecret(env)),unbase64(mac),encoder.encode(`setroom-v2:${payload}`));
     return valid?{role:'band',remember:data.remember===true,expires:data.expires}:null;
   } catch { return null; }
+}
+
+// Signed one-off file URLs (used by <img>/<video>/<a download> where custom
+// Authorization headers are impossible). Bound to the exact relative path.
+const fileSecret = env => `${env.AUTH_SECRET}:files`;
+export function signFilePath(env, relPath, ttl = 12 * 60 * 60) {
+  const exp = Math.floor(Date.now() / 1000) + ttl;
+  const mac = createHmac('sha256', fileSecret(env)).update(`${relPath}\n${exp}`).digest('base64url');
+  return `${exp}.${mac}`;
+}
+export function verifyFilePath(env, relPath, token) {
+  if (typeof token !== 'string' || token.length > 200) return false;
+  const i = token.indexOf('.');
+  if (i < 1) return false;
+  const expRaw = token.slice(0, i), mac = token.slice(i + 1);
+  if (!/^\d{1,12}$/.test(expRaw) || !mac || mac.length > 100) return false;
+  const exp = Number(expRaw);
+  if (exp <= Math.floor(Date.now() / 1000)) return false;
+  const expected = createHmac('sha256', fileSecret(env)).update(`${relPath}\n${exp}`).digest('base64url');
+  const a = Buffer.from(mac), b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
 }

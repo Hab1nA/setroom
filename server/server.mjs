@@ -6,7 +6,8 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { openDatabase, migrate } from './sqlite.js';
 import { AppError, Store, stateOf, backupOf, object, publicLiveOf } from './store.js';
-import { requireConfigured, login, session, refreshSession, digest } from './auth.js';
+import { requireConfigured, login, session, refreshSession, digest, signFilePath, verifyFilePath } from './auth.js';
+import { listFiles, sendRawFile, sendThumbFile, DEFAULT_FILES_ROOT } from './files.js';
 
 const APP_TOKEN = 'setroom-web';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -24,6 +25,8 @@ export function makeEnv(overrides = {}) {
     DB: overrides.DB,
     BAND_KEY: overrides.BAND_KEY ?? process.env.BAND_KEY,
     AUTH_SECRET: overrides.AUTH_SECRET ?? process.env.AUTH_SECRET,
+    FILES_ROOT: overrides.FILES_ROOT ?? process.env.FILES_ROOT ?? DEFAULT_FILES_ROOT,
+    THUMB_DIR: overrides.THUMB_DIR ?? process.env.THUMB_DIR,
     allowedOrigins: configured.length ? configured : DEFAULT_ORIGINS,
   };
 }
@@ -39,6 +42,7 @@ function corsHeaders(origin, env, publicEndpoint = false) {
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-App-Token, X-Data-Generation',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Max-Age': '86400',
+    'Access-Control-Expose-Headers': 'Content-Disposition',
   };
 }
 
@@ -69,7 +73,9 @@ async function bodyJson(req) {
 }
 
 function clientIp(req) {
-  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  // Trust the right-most entry (added by the nearest proxy, i.e. Tailscale Funnel);
+  // never the left-most value, which clients can spoof freely.
+  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean).at(-1);
   return forwarded || req.socket.remoteAddress || 'local';
 }
 
@@ -113,6 +119,14 @@ export function createRequestListener(env) {
       if (req.method === 'GET' && publicEndpoint) return sendJson(res, 200, publicLiveOf(await store.read()), cors);
       requireConfigured(env);
       if (!env.DB) throw new AppError('数据库尚未绑定', 503);
+      if (req.method === 'GET' && (pathname === '/api/files/raw' || pathname === '/api/files/thumb')) {
+        const params = new URL(req.url, 'http://localhost').searchParams;
+        const rel = params.get('path') || '';
+        const sig = params.get('sig') || '';
+        if (!verifyFilePath(env, rel, sig)) throw new AppError('文件链接已失效，请刷新资料列表后重试。', 403);
+        if (pathname === '/api/files/thumb') { await sendThumbFile(env, req, res, rel, cors); return; }
+        await sendRawFile(env, req, res, rel, params.get('dl') === '1', cors); return;
+      }
       if (req.method === 'POST' && pathname === '/api/login') {
         await rateLimit(env, req, 'login', 30, 900);
         const result = await login(env, await bodyJson(req));
@@ -120,6 +134,11 @@ export function createRequestListener(env) {
       }
       const user = await session({headers: new Headers(req.headers)}, env);
       if (!user) throw new AppError('登录已过期，请重新登录。', 401);
+      if (req.method === 'GET' && pathname === '/api/files') {
+        const rel = new URL(req.url, 'http://localhost').searchParams.get('path') || '';
+        const listing = await listFiles(env, rel, relPath => signFilePath(env, relPath));
+        return sendJson(res, 200, listing, cors);
+      }
       if (req.method === 'GET' && pathname === '/api/state') return sendJson(res, 200, stateOf(await store.read()), cors);
       if (req.method !== 'POST') throw new AppError('页面不存在', 404);
       const data = await bodyJson(req);

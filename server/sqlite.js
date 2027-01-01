@@ -36,7 +36,8 @@ export function migrate(db, migrationFile) {
   const dir = dirname(migrationFile);
   for (const name of ['0002_schedule.sql']) {
     const file = join(dir, name);
-    if (existsSync(file)) db.sqlite.exec(readFileSync(file, 'utf8'));
+    if (!existsSync(file)) throw new Error(`missing migration file: ${name}`);
+    db.sqlite.exec(readFileSync(file, 'utf8'));
   }
   return !exists;
 }

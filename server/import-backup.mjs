@@ -18,7 +18,7 @@ const store = new Store(db);
 const raw = await store.read();
 const backup = JSON.parse(fs.readFileSync(file, 'utf8'));
 validateBackup(backup, BAND); // fail early with a clear message before touching data
-const hasData = raw.songs.length || raw.performances.length || raw.items.length || raw.wishlist.length;
+const hasData = raw.songs.length || raw.performances.length || raw.items.length || raw.wishlist.length || (raw.schedule || []).length;
 if (hasData && !replace) {
   console.error('Database already has data. Re-run with --replace to overwrite (a pre-restore backup is kept in restore_backup).');
   process.exit(1);
