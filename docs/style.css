@@ -375,3 +375,48 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--focus);outline-o
   .brand-mark{width:38px;height:38px;border-radius:10px;}
   .brand-mark img{height:25px;}
 }
+
+/* ---------- alignment polish (UI review 2027-01-02) ---------- */
+.nav-symbol{display:inline-flex;align-items:center;justify-content:center;height:20px;line-height:1;width:22px;flex:none;font-family:var(--font-mono);font-size:17px;text-align:center;}
+.page-heading h1:last-child{margin-bottom:0;}
+.login-card #login-form .field{margin-bottom:0;}
+.filters input,.filters select{height:40px;min-height:40px;padding-top:0;padding-bottom:0;}
+.filters .button.small{height:40px;min-height:40px;padding:0 14px;font-size:13px;}
+.filters .check{min-height:40px;}
+.check input{width:15px;height:15px;min-height:0;flex:none;}
+.file-thumb.kind-image:has(img) .file-ext-badge{display:none;}
+@media(min-width:761px){
+  .editor-header .icon-button,.file-dialog-close{min-width:40px;min-height:40px;font-size:16px;padding:0;display:inline-flex;align-items:center;justify-content:center;}
+  .setlist-controls{gap:4px;}
+  .setlist-controls button{min-width:32px;min-height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;}
+  .field input:not([type="checkbox"]):not([type="file"]),.field select{height:40px;min-height:40px;padding-top:0;padding-bottom:0;}
+}
+@media(max-width:1100px) and (min-width:761px){
+  #toast{left:calc(50% + 98px);}
+}
+@media(max-width:760px){
+  .filters input,.filters select,.filters .button.small{height:44px;min-height:44px;}
+  .filters .check{min-height:44px;}
+  .cal-nav{flex:1 1 auto;justify-content:center;gap:10px;}
+  .cal-legend{flex:1 1 100%;justify-content:center;}
+}
+@media(max-width:480px){
+  .nav-symbol{width:16px;height:16px;font-size:14px;}
+  .login-card{padding:28px 22px;}
+}
+@media(min-width:761px) and (max-width:900px){
+  .table-wrap{background:transparent;border:0;box-shadow:none;overflow:visible;}
+  .table-wrap table{display:block;white-space:normal;}
+  .table-wrap thead{display:none;}
+  .table-wrap tbody{display:flex;flex-direction:column;gap:10px;}
+  .table-wrap tr{display:block;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 12px;box-shadow:var(--shadow);overflow:hidden;}
+  .table-wrap td{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;border:0;padding:5px 0;white-space:normal;font-size:12.5px;text-align:right;min-width:0;overflow-wrap:anywhere;}
+  .table-wrap td::before{content:attr(data-label);flex:none;color:var(--muted);font-family:var(--font-mono);font-size:10.5px;letter-spacing:.04em;text-align:left;padding-top:2px;}
+  .table-wrap td[data-label=""]{justify-content:flex-end;}
+  .table-wrap td[data-label=""]::before{display:none;}
+  .table-wrap td>*{min-width:0;overflow-wrap:anywhere;}
+  .table-wrap .row-actions{justify-content:flex-end;}
+  .table-wrap .song-title,.table-wrap .event-title{white-space:normal;text-align:right;max-width:none;overflow:visible;}
+  .table-wrap .detail-note{max-width:none;text-align:right;}
+  .table-wrap .tiny{white-space:normal;}
+}
