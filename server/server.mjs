@@ -62,12 +62,13 @@ async function bodyJson(req) {
   if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw new AppError('请求格式应为 JSON', 415);
   const max = 2 * 1024 * 1024;
   if (Number(req.headers['content-length']) > max) throw new AppError('文件不能超过 2 MB', 413);
-  const chunks = []; let size = 0;
+  const chunks = []; let size = 0, exceeded = false;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > max) { req.destroy(); throw new AppError('文件不能超过 2 MB', 413); }
+    if (size > max) { exceeded = true; chunks.length = 0; continue; } // drain so the client receives a clean 413
     chunks.push(chunk);
   }
+  if (exceeded) throw new AppError('文件不能超过 2 MB', 413);
   try { return object(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
   catch (error) { if (error instanceof AppError) throw error; throw new AppError('无法读取 JSON 文件'); }
 }
