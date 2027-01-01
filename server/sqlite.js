@@ -29,15 +29,21 @@ export function openDatabase(path) {
   };
 }
 
+function runSql(db, sql) {
+  db.sqlite.exec('BEGIN IMMEDIATE');
+  try { db.sqlite.exec(sql); db.sqlite.exec('COMMIT'); }
+  catch (error) { try { db.sqlite.exec('ROLLBACK'); } catch {} throw error; }
+}
+
 export function migrate(db, migrationFile) {
   const exists = db.sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='app_meta'").get();
-  if (!exists) db.sqlite.exec(readFileSync(migrationFile, 'utf8'));
+  if (!exists) runSql(db, readFileSync(migrationFile, 'utf8'));
   // Incremental migrations for existing databases (each file must be idempotent).
   const dir = dirname(migrationFile);
   for (const name of ['0002_schedule.sql']) {
     const file = join(dir, name);
     if (!existsSync(file)) throw new Error(`missing migration file: ${name}`);
-    db.sqlite.exec(readFileSync(file, 'utf8'));
+    runSql(db, readFileSync(file, 'utf8'));
   }
   return !exists;
 }

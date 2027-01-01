@@ -15,6 +15,8 @@ let view = ['calendar', 'songs', 'history', 'wishlist', 'files'].includes(locati
 let calMonth = today().slice(0, 7);
 let selectedDate = today();
 let filesState = {path: '', entries: [], breadcrumb: [{name: '资料', path: ''}], loading: false, loaded: false, error: '', query: ''};
+let filesReqSeq = 0, filesLoadedAt = 0;
+let previewSeq = 0, previewController = null;
 let detailId = null;
 let dirty = false;
 let stopped = false;
@@ -396,23 +398,31 @@ function filesMetaText(entries) {
 }
 async function loadFiles(path) {
   const target = path || '';
+  const seq = ++filesReqSeq;
   if (target !== filesState.path) filesState.loaded = false;
   filesState.loading = true; filesState.error = '';
   filesState.path = target; filesState.query = '';
   render();
   try {
-    const data = await request('/api/files?path=' + encodeURIComponent(filesState.path));
+    const data = await request('/api/files?path=' + encodeURIComponent(target));
+    if (seq !== filesReqSeq) return;
     filesState.entries = data.entries || [];
     filesState.breadcrumb = data.breadcrumb || [{name: '资料', path: ''}];
     filesState.path = data.path || '';
     filesState.loaded = true;
+    filesLoadedAt = Date.now();
   } catch (e) {
+    if (seq !== filesReqSeq) return;
     filesState.error = e.message || '读取资料目录失败';
     filesState.loaded = false;
   } finally {
-    filesState.loading = false;
-    render();
+    if (seq === filesReqSeq) { filesState.loading = false; render(); }
   }
+}
+function fileCrumbsHTML() {
+  return filesState.breadcrumb.map((c, i) => i === filesState.breadcrumb.length - 1
+    ? `<span class="crumb-current" aria-current="page">${E(c.name)}</span>`
+    : `<button class="file-crumb" type="button" data-action="files-open" data-path="${E(c.path)}">${E(c.name)}</button><span class="crumb-sep" aria-hidden="true">/</span>`).join('');
 }
 function filesGridHTML(entries) {
   if (!entries.length) return filesState.query
@@ -425,11 +435,12 @@ function filesGridHTML(entries) {
 }
 function renderFiles() {
   const header = shellHeader('资料', 'BAND ARCHIVE', '乐队的备份、设计源文件与演出资料，只读共享自 violet NAS。', '<button class="button" type="button" data-action="files-refresh">刷新</button>');
-  if (filesState.error) return header + emptyState('无法读取资料', E(filesState.error), '<button class="button primary" type="button" data-action="files-refresh">重试</button>');
+  const crumbs = fileCrumbsHTML();
+  if (filesState.error) {
+    return header + `<div class="files-panel"><div class="files-toolbar"><div class="file-crumbs" role="navigation" aria-label="文件夹路径">${crumbs}</div></div>` +
+      emptyState('无法读取资料', E(filesState.error), '<div class="actions" style="justify-content:center"><button class="button" type="button" data-action="files-open" data-path="">返回资料根目录</button><button class="button primary" type="button" data-action="files-refresh">重试</button></div>') + '</div>';
+  }
   if (!filesState.loaded) return header + '<div class="empty files-empty"><div class="empty-icon">◫</div><h2>正在读取资料…</h2><p>从 violet NAS 获取文件列表</p></div>';
-  const crumbs = filesState.breadcrumb.map((c, i) => i === filesState.breadcrumb.length - 1
-    ? `<span class="crumb-current" aria-current="page">${E(c.name)}</span>`
-    : `<button class="file-crumb" type="button" data-action="files-open" data-path="${E(c.path)}">${E(c.name)}</button><span class="crumb-sep" aria-hidden="true">/</span>`).join('');
   const entries = filesFiltered();
   return header + `<div class="files-panel">
     <div class="files-toolbar">
@@ -441,26 +452,53 @@ function renderFiles() {
 }
 function openFilePreview(entry) {
   const dlg = $('#file-dialog'); if (!dlg) return;
+  previewSeq++;
+  if (previewController) { try { previewController.abort(); } catch {} previewController = null; }
+  const seq = previewSeq;
   const rawUrl = fileUrl('/api/files/raw', entry);
-  const dlUrl = fileUrl('/api/files/raw', entry, 'dl=1');
   const kindLabel = FILE_KIND_LABEL[entry.kind] || '文件';
   let body;
   if (entry.kind === 'image') {
-    const previewUrl = ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif'].includes(entry.ext) ? fileUrl('/api/files/thumb', entry, 'w=1600') : rawUrl;
-    body = `<div class="file-preview-media"><img src="${E(previewUrl)}" alt="${E(entry.name)}"></div>`;
+    const thumbable = ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif'].includes(entry.ext);
+    const previewUrl = thumbable ? fileUrl('/api/files/thumb', entry, 'w=1600') : rawUrl;
+    body = `<div class="file-preview-media"><img src="${E(previewUrl)}"${thumbable ? ` data-fallback="${E(rawUrl)}"` : ''} alt="${E(entry.name)}"></div>`;
   }
   else if (entry.kind === 'video') body = `<div class="file-preview-media"><video controls preload="metadata" src="${E(rawUrl)}"></video></div>`;
   else if (entry.kind === 'audio') body = `<div class="file-preview-audio-wrap"><audio controls preload="metadata" src="${E(rawUrl)}"></audio></div>`;
   else if (entry.kind === 'pdf') body = `<iframe class="file-preview-pdf" src="${E(rawUrl)}" title="${E(entry.name)}"></iframe>`;
   else if (entry.kind === 'text') {
     body = '<pre class="file-preview-text" id="file-preview-text">正在读取文本…</pre>';
-    fetch(rawUrl, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('读取失败'); return r.text(); })
-      .then(text => { const el = $('#file-preview-text'); if (el) el.textContent = text.length > 300000 ? text.slice(0, 300000) + '\n…（内容过长，仅显示前 300000 字符）' : text; })
-      .catch(err => { const el = $('#file-preview-text'); if (el) el.textContent = '无法预览此文本：' + err.message + '，请下载查看。'; });
+    const controller = new AbortController();
+    previewController = controller;
+    fetch(rawUrl, { cache: 'no-store', signal: controller.signal }).then(async r => {
+      if (!r.ok) throw new Error(r.status === 403 ? '文件链接已失效，请刷新资料列表后重试' : '读取失败');
+      let out = '', total = 0, truncated = false;
+      if (r.body && r.body.getReader) {
+        const reader = r.body.getReader(); const decoder = new TextDecoder();
+        while (true) {
+          const {value, done} = await reader.read(); if (done) break;
+          total += value.length;
+          if (total > 512 * 1024) truncated = true;
+          out += decoder.decode(value, {stream: true});
+          if (truncated || out.length > 300000) { out = out.slice(0, 300000); truncated = true; try { await reader.cancel(); } catch {} break; }
+        }
+        out += decoder.decode();
+      } else {
+        out = (await r.text()).slice(0, 300000);
+      }
+      if (out.includes('\u0000')) throw new Error('文件看起来是二进制格式，无法作为文本预览');
+      return truncated ? out + '\n…（内容过长，仅显示前 300000 字符）' : out;
+    }).then(text => {
+      if (seq !== previewSeq) return;
+      const el = $('#file-preview-text'); if (el) el.textContent = text;
+    }).catch(err => {
+      if (seq !== previewSeq || err.name === 'AbortError') return;
+      const el = $('#file-preview-text'); if (el) el.textContent = '无法预览此文本：' + err.message + '，请下载查看。';
+    });
   } else {
     body = `<div class="file-preview-unsupported"><span class="file-ext-badge kind-${E(entry.kind)}">${E((entry.ext || 'FILE').toUpperCase())}</span><p>${E(kindLabel)}暂不支持在线预览，请下载后查看。</p></div>`;
   }
-  $('#file-dialog-content').innerHTML = `<div class="file-dialog-head"><div><p class="eyebrow">${E(kindLabel)}</p><h2 id="file-dialog-title">${E(entry.name)}</h2><p class="file-dialog-meta">${E(fmtSize(entry.size))} · ${E(fmtMtime(entry.mtime))}</p></div><button type="button" class="icon-button file-dialog-close" data-action="close-file" aria-label="关闭预览">✕</button></div><div class="file-dialog-body">${body}</div><div class="file-dialog-foot"><span class="muted tiny">只读资料 · 来自 violet NAS</span><a class="button primary" href="${E(dlUrl)}" download>下载文件</a></div>`;
+  $('#file-dialog-content').innerHTML = `<div class="file-dialog-head"><div><p class="eyebrow">${E(kindLabel)}</p><h2 id="file-dialog-title">${E(entry.name)}</h2><p class="file-dialog-meta">${E(fmtSize(entry.size))} · ${E(fmtMtime(entry.mtime))}</p></div><button type="button" class="icon-button file-dialog-close" data-action="close-file" aria-label="关闭预览">✕</button></div><div class="file-dialog-body">${body}</div><div class="file-dialog-foot"><span class="muted tiny">只读资料 · 来自 violet NAS</span><button type="button" class="button primary" data-action="files-download" data-path="${E(entry.path)}">下载文件</button></div>`;
   if (!dlg.open) dlg.showModal();
 }
 
@@ -613,6 +651,17 @@ async function action(name, el) {
   if(name==='files-open') { await loadFiles(el.dataset.path || ''); return; }
   if(name==='files-refresh') { filesState.loaded=false; await loadFiles(filesState.path || ''); return; }
   if(name==='files-preview') { const entry=filesState.entries.find(e=>e.path===el.dataset.path); if(entry)openFilePreview(entry); return; }
+  if(name==='files-download') {
+    const entry=filesState.entries.find(e=>e.path===el.dataset.path); if(!entry)return;
+    const checkUrl=fileUrl('/api/files/raw', entry), dlUrl=fileUrl('/api/files/raw', entry, 'dl=1');
+    let r;
+    try { r=await fetch(checkUrl, {headers:{Range:'bytes=0-0'}, cache:'no-store'}); }
+    catch { toast('下载失败，请检查网络后重试', true); return; }
+    if(r.status===403 || r.status===404) { toast(r.status===403?'文件链接已失效，正在刷新资料列表':'文件不存在', true); await loadFiles(filesState.path || ''); return; }
+    if(!r.ok) { const j=await r.json().catch(()=>({})); toast(j.error || '下载失败', true); return; }
+    const a=document.createElement('a'); a.href=dlUrl; a.download=entry.name; a.rel='noopener'; document.body.append(a); a.click(); a.remove();
+    return;
+  }
   if(name==='close-file') { $('#file-dialog')?.close(); return; }
   if(name==='new-schedule')return openSchedule(null, el.dataset.date);
   if(name==='edit-schedule')return openSchedule(id);
@@ -767,14 +816,24 @@ window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();
 const fileDialog = $('#file-dialog');
 if (fileDialog) {
   fileDialog.addEventListener('click', event => { if (event.target === fileDialog) fileDialog.close(); });
-  fileDialog.addEventListener('close', () => { const box = $('#file-dialog-content'); if (box) box.innerHTML = ''; });
+  fileDialog.addEventListener('close', () => {
+    previewSeq++; if (previewController) { try { previewController.abort(); } catch {} previewController = null; }
+    const box = $('#file-dialog-content'); if (box) box.innerHTML = '';
+  });
 }
-document.addEventListener('error', event => { const t = event.target; if (t && t.tagName === 'IMG' && t.closest && t.closest('.file-thumb')) t.remove(); }, true);
+document.addEventListener('error', event => {
+  const t = event.target;
+  if (!t || t.tagName !== 'IMG' || !t.closest) return;
+  if (t.closest('.file-thumb')) { t.remove(); return; }
+  if (t.closest('.file-preview-media') && t.dataset.fallback) { const fb = t.dataset.fallback; delete t.dataset.fallback; t.src = fb; }
+}, true);
 window.addEventListener('hashchange',()=>{if(!detailId&&!stopped){view=['calendar','songs','history','wishlist','files'].includes(location.hash.slice(1))?location.hash.slice(1):'upcoming';render();}});
 window.addEventListener('focus',()=>{
   if(editor.open||stopped)return;
-  if(Date.now()-lastTokenRefresh > 60*60*1000)run(()=>refreshToken().then(refresh));
-  else run(refresh);
+  const reloadFiles = view==='files' && filesState.loaded && Date.now()-filesLoadedAt > 10*60*60*1000;
+  const after = () => { if (reloadFiles) return loadFiles(filesState.path || ''); };
+  if(Date.now()-lastTokenRefresh > 60*60*1000)run(()=>refreshToken().then(refresh).then(after));
+  else run(refresh().then(after));
 });
 if (!getToken()) location.replace('./login.html');
 else refreshToken().then(refresh).catch(e=>{ $('#content').innerHTML=emptyState('暂时无法连接',E(e.message),'<a class="button" href="./login.html">重新登录</a><button class="button" data-action="retry">重试连接</button>'); toast(e.message,true); });

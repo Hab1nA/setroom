@@ -3,7 +3,11 @@
 import sys
 
 try:
+    import warnings
     from PIL import Image, ImageOps
+
+    Image.MAX_IMAGE_PIXELS = 40_000_000
+    warnings.simplefilter('error', Image.DecompressionBombWarning)
 
     src, dst, max_side = sys.argv[1], sys.argv[2], int(sys.argv[3])
     with Image.open(src) as im:

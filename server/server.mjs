@@ -39,7 +39,7 @@ function corsHeaders(origin, env, publicEndpoint = false) {
   return {
     'Access-Control-Allow-Origin': origin,
     'Vary': 'Origin',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-App-Token, X-Data-Generation',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-App-Token, X-Data-Generation, Range',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Max-Age': '86400',
     'Access-Control-Expose-Headers': 'Content-Disposition',
@@ -62,13 +62,18 @@ async function bodyJson(req) {
   if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw new AppError('请求格式应为 JSON', 415);
   const max = 2 * 1024 * 1024;
   if (Number(req.headers['content-length']) > max) throw new AppError('文件不能超过 2 MB', 413);
-  const chunks = []; let size = 0, exceeded = false;
+  const chunks = []; let size = 0, exceeded = false, drained = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > max) { exceeded = true; chunks.length = 0; continue; } // drain so the client receives a clean 413
+    if (size > max) {
+      if (!exceeded) { exceeded = true; chunks.length = 0; }
+      drained += chunk.length;
+      if (drained > 512 * 1024) { req.pause(); const error = new AppError('文件不能超过 2 MB', 413); error.close = true; throw error; }
+      continue;
+    }
     chunks.push(chunk);
   }
-  if (exceeded) throw new AppError('文件不能超过 2 MB', 413);
+  if (exceeded) { const error = new AppError('文件不能超过 2 MB', 413); error.close = true; throw error; }
   try { return object(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
   catch (error) { if (error instanceof AppError) throw error; throw new AppError('无法读取 JSON 文件'); }
 }
@@ -107,7 +112,7 @@ export function createRequestListener(env) {
         const pre = corsHeaders(origin, env, publicEndpoint);
         res.writeHead(204, {
           ...pre,
-          'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-App-Token, X-Data-Generation',
+          'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-App-Token, X-Data-Generation, Range',
           'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
           'Access-Control-Max-Age': '86400',
         });
@@ -189,7 +194,7 @@ export function createRequestListener(env) {
       }
       throw new AppError('操作不存在', 404);
     } catch (error) {
-      if (error instanceof AppError) return sendJson(res, error.status, {error: error.message}, cors);
+      if (error instanceof AppError) return sendJson(res, error.status, {error: error.message}, error.close ? {...cors, 'Connection': 'close'} : cors);
       console.error('Setroom request failed:', pathname, error?.message || error);
       return sendJson(res, 500, {error: '操作未完成，请稍后重试。'}, cors);
     }

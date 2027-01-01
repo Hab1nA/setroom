@@ -48,7 +48,8 @@ export function fileKind(ext) {
 }
 
 export async function filesRoot(env) {
-  const base = env.FILES_ROOT || DEFAULT_FILES_ROOT;
+  let base = String(env.FILES_ROOT || DEFAULT_FILES_ROOT).trim();
+  if (base.length >= 2 && ((base.startsWith('"') && base.endsWith('"')) || (base.startsWith("'") && base.endsWith("'")))) base = base.slice(1, -1);
   try { return await fsp.realpath(base); }
   catch { throw new AppError('资料目录不可用：violet 的 HDD 可能未挂载，请稍后重试。', 503); }
 }
@@ -94,7 +95,7 @@ export async function listFiles(env, rel, sign) {
     const entryRel = clean ? `${clean}/${dirent.name}` : dirent.name;
     if (st.isDirectory()) {
       let count = null;
-      try { count = (await fsp.readdir(real)).filter(n => !n.startsWith('.') && !n.startsWith('~$')).length; } catch {}
+      try { count = await countVisible(root, real); } catch {}
       entries.push({ name: dirent.name, path: entryRel, type: 'dir', count, mtime: Math.round(st.mtimeMs) });
     } else if (st.isFile()) {
       const ext = path.extname(dirent.name).slice(1).toLowerCase();
@@ -113,16 +114,30 @@ export async function listFiles(env, rel, sign) {
   };
 }
 
-function contentDisposition(kind, inline, fileName) {
+async function countVisible(root, dir) {
+  const dirents = await fsp.readdir(dir, { withFileTypes: true });
+  let count = 0;
+  for (const d of dirents) {
+    if (d.name.startsWith('.') || d.name.startsWith('~$')) continue;
+    let real;
+    try { real = await fsp.realpath(path.join(dir, d.name)); } catch { continue; }
+    if (real !== root && !real.startsWith(root + path.sep)) continue;
+    try { const st = await fsp.stat(real); if (st.isFile() || st.isDirectory()) count++; } catch {}
+  }
+  return count;
+}
+
+function contentDisposition(kind, fileName) {
   return `${kind}; filename*=UTF-8''${encodeURIComponent(fileName)}`;
 }
 
 export async function sendRawFile(env, req, res, rel, download, cors) {
   const root = await filesRoot(env);
-  const { target } = await safeTarget(root, rel);
+  const { clean, target } = await safeTarget(root, rel);
   const stat = await fsp.stat(target);
   if (!stat.isFile()) throw new AppError('文件不存在', 404);
-  const ext = path.extname(target).slice(1).toLowerCase();
+  const alias = clean || path.basename(target);
+  const ext = path.extname(alias).slice(1).toLowerCase();
   const kind = fileKind(ext);
   const inline = !download && ['image', 'video', 'audio', 'pdf', 'text'].includes(kind);
   const headers = {
@@ -131,7 +146,7 @@ export async function sendRawFile(env, req, res, rel, download, cors) {
     'Cache-Control': 'private, max-age=3600',
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
-    'Content-Disposition': contentDisposition(inline ? 'inline' : 'attachment', inline, path.basename(target)),
+    'Content-Disposition': contentDisposition(inline ? 'inline' : 'attachment', path.basename(alias)),
     ...cors,
   };
   const size = stat.size;
@@ -141,10 +156,11 @@ export async function sendRawFile(env, req, res, rel, download, cors) {
   }
   let start = 0, end = size - 1, status = 200;
   const range = req.headers.range;
-  if (range && typeof range === 'string') {
-    const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+  // Multi-range requests are ignored (serve the full representation, per RFC 9110).
+  if (range && typeof range === 'string' && !range.includes(',')) {
+    const m = /^bytes=(\d*)-(\d*)$/i.exec(range.trim());
     const badRange = () => {
-      res.writeHead(416, { ...headers, 'Content-Range': `bytes */${size}` });
+      res.writeHead(416, { ...headers, 'Cache-Control': 'no-store', 'Content-Length': 0, 'Content-Range': `bytes */${size}` });
       res.end();
     };
     if (!m || (m[1] === '' && m[2] === '')) return badRange();
@@ -167,35 +183,47 @@ export async function sendRawFile(env, req, res, rel, download, cors) {
   stream.pipe(res);
 }
 
+let thumbActive = 0; const thumbWaiters = [];
+async function withThumbSlot(task) {
+  if (thumbActive >= 2) await new Promise(resolve => thumbWaiters.push(resolve));
+  thumbActive++;
+  try { return await task(); }
+  finally { thumbActive--; const next = thumbWaiters.shift(); if (next) next(); }
+}
+
 export async function sendThumbFile(env, req, res, rel, cors, size = THUMB_SIZE) {
-  const width = Math.max(240, Math.min(1600, Number(size) || THUMB_SIZE));
+  let width = Number(size);
+  if (!Number.isFinite(width)) width = THUMB_SIZE;
+  width = Math.max(240, Math.min(1600, Math.round(width)));
   const root = await filesRoot(env);
   const { clean, target } = await safeTarget(root, rel);
   const stat = await fsp.stat(target);
   if (!stat.isFile() || stat.size === 0 || stat.size > 80 * 1024 * 1024) throw new AppError('无法生成缩略图', 404);
-  const ext = path.extname(target).slice(1).toLowerCase();
+  const alias = clean || path.basename(target);
+  const ext = path.extname(alias).slice(1).toLowerCase();
   if (!THUMB_EXT.has(ext)) throw new AppError('此文件没有缩略图', 404);
   const thumbDir = env.THUMB_DIR || path.join(HERE, '..', 'data', 'thumbs');
   await fsp.mkdir(thumbDir, { recursive: true });
-  const key = crypto.createHash('sha256').update(`${clean}\n${stat.size}\n${Math.round(stat.mtimeMs)}\n${width}`).digest('hex').slice(0, 32);
+  const key = crypto.createHash('sha256').update(`${root}\n${clean}\n${stat.size}\n${Math.round(stat.mtimeMs)}\n${width}\nv2`).digest('hex').slice(0, 32);
   const out = path.join(thumbDir, key + '.jpg');
   let ready = false;
   try { const s = await fsp.stat(out); ready = s.size > 0; } catch {}
   if (!ready) {
     const tmp = `${out}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp.jpg`;
     try {
-      await new Promise((resolve, reject) => {
+      await withThumbSlot(() => new Promise((resolve, reject) => {
         const child = spawn(PYTHON_BIN, [THUMB_SCRIPT, target, tmp, String(width)], { stdio: ['ignore', 'ignore', 'pipe'] });
         let stderr = '';
         const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch {} reject(new Error('缩略图生成超时')); }, 25000);
         child.stderr.on('data', d => { stderr = (stderr + d).slice(-500); });
         child.on('error', e => { clearTimeout(timer); reject(e); });
         child.on('close', code => { clearTimeout(timer); if (code === 0) resolve(); else reject(new Error(`thumb exit ${code}: ${stderr}`)); });
-      });
+      }));
       try { await fsp.rename(tmp, out); }
       catch { try { await fsp.unlink(tmp); } catch {} }
-    } catch {
+    } catch (error) {
       try { await fsp.unlink(tmp); } catch {}
+      console.error('Setroom thumbnail failed:', clean, error?.message || error);
       throw new AppError('缩略图生成失败', 404);
     }
   }

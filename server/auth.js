@@ -56,7 +56,7 @@ export async function session(request,env) {
 
 // Signed one-off file URLs (used by <img>/<video>/<a download> where custom
 // Authorization headers are impossible). Bound to the exact relative path.
-const fileSecret = env => `${env.AUTH_SECRET}:files`;
+const fileSecret = env => `${env.AUTH_SECRET}:${env.BAND_KEY}:files`;
 export function signFilePath(env, relPath, ttl = 12 * 60 * 60) {
   const exp = Math.floor(Date.now() / 1000) + ttl;
   const mac = createHmac('sha256', fileSecret(env)).update(`${relPath}\n${exp}`).digest('base64url');
