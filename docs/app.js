@@ -385,8 +385,10 @@ function filesMetaText(entries) {
   return filesState.query ? `显示 ${entries.length} / ${filesState.entries.length} 项` : `${filesState.entries.length} 项${total ? ` · ${fmtSize(total)}` : ''}`;
 }
 async function loadFiles(path) {
+  const target = path || '';
+  if (target !== filesState.path) filesState.loaded = false;
   filesState.loading = true; filesState.error = '';
-  filesState.path = path || ''; filesState.query = '';
+  filesState.path = target; filesState.query = '';
   render();
   try {
     const data = await request('/api/files?path=' + encodeURIComponent(filesState.path));
@@ -433,7 +435,10 @@ function openFilePreview(entry) {
   const dlUrl = fileUrl('/api/files/raw', entry, 'dl=1');
   const kindLabel = FILE_KIND_LABEL[entry.kind] || '文件';
   let body;
-  if (entry.kind === 'image') body = `<div class="file-preview-media"><img src="${E(rawUrl)}" alt="${E(entry.name)}"></div>`;
+  if (entry.kind === 'image') {
+    const previewUrl = ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif'].includes(entry.ext) ? fileUrl('/api/files/thumb', entry, 'w=1600') : rawUrl;
+    body = `<div class="file-preview-media"><img src="${E(previewUrl)}" alt="${E(entry.name)}"></div>`;
+  }
   else if (entry.kind === 'video') body = `<div class="file-preview-media"><video controls preload="metadata" src="${E(rawUrl)}"></video></div>`;
   else if (entry.kind === 'audio') body = `<div class="file-preview-audio-wrap"><audio controls preload="metadata" src="${E(rawUrl)}"></audio></div>`;
   else if (entry.kind === 'pdf') body = `<iframe class="file-preview-pdf" src="${E(rawUrl)}" title="${E(entry.name)}"></iframe>`;

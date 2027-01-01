@@ -124,7 +124,7 @@ export function createRequestListener(env) {
         const rel = params.get('path') || '';
         const sig = params.get('sig') || '';
         if (!verifyFilePath(env, rel, sig)) throw new AppError('文件链接已失效，请刷新资料列表后重试。', 403);
-        if (pathname === '/api/files/thumb') { await sendThumbFile(env, req, res, rel, cors); return; }
+        if (pathname === '/api/files/thumb') { await sendThumbFile(env, req, res, rel, cors, Number(params.get('w')) || 480); return; }
         await sendRawFile(env, req, res, rel, params.get('dl') === '1', cors); return;
       }
       if (req.method === 'POST' && pathname === '/api/login') {
