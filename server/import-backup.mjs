@@ -32,5 +32,6 @@ console.log(JSON.stringify({
   performances: after.performances.length,
   items: after.items.length,
   wishlist: after.wishlist.length,
+  schedule: after.schedule.length,
   generation: after.meta.generation,
 }, null, 2));

@@ -41,7 +41,7 @@ function wishFields(data) {
 function date(value, label = '演出日期') {
   const raw = text(value, label, true, 10);
   const parsed = new Date(`${raw}T00:00:00Z`);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw) || raw.startsWith('0000') || !Number.isFinite(+parsed) || parsed.toISOString().slice(0,10) !== raw) throw new AppError(`请选择有效的${label}`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw) || raw < '1900-01-01' || raw > '2100-12-31' || !Number.isFinite(+parsed) || parsed.toISOString().slice(0,10) !== raw) throw new AppError(`请选择有效的${label}`);
   return raw;
 }
 export const SCHEDULE_KINDS = ['排练','演出','其他'];
@@ -90,7 +90,7 @@ export function stateOf(raw) {
   return {songs,performances,wishlist:raw.wishlist,schedule:raw.schedule || [],members:[],band:raw.band,generation:raw.meta.generation};
 }
 // Public projection for the official website: performance info + ordered setlist only.
-// Never includes notes, wishlist, song status, played_count, revisions or timestamps.
+// Never includes notes, wishlist, song status, played_count or revisions (updated_at is response time only).
 export function publicLiveOf(raw) {
   const songs = new Map(raw.songs.map(s => [s.id, s]));
   const grouped = new Map();
@@ -148,7 +148,10 @@ export function validateBackup(data, band = BAND) {
   for (const key of ['songs','performances','items']) if (!Array.isArray(data[key])) throw new AppError('备份缺少完整记录');
   const converted = row => data.version < 3 ? {...row,languages:convertLegacyLanguages(object(row).languages)} : row;
   const songs = data.songs.map(s => ({...songFields(converted(s)),...metadata(s)}));
-  const performances = data.performances.map(e => ({...eventFields(converted(e)),...metadata(e),completed_at:e.completed_at == null ? null : text(e.completed_at,'归档时间',true,50)}));
+  const performances = data.performances.map(e => {
+    const fields = eventFields(converted(e));
+    return {...fields,...metadata(e),completed_at:fields.status === '已完成' && e.completed_at != null ? text(e.completed_at,'归档时间',true,50) : null};
+  });
   const bySong = new Map(songs.map(s => [s.id,s])), byEvent = new Map(performances.map(e => [e.id,e]));
   if (bySong.size !== songs.length || byEvent.size !== performances.length) throw new AppError('备份中存在重复的记录标识');
   const seen = new Set(), positions = new Map();

@@ -25,10 +25,10 @@ const filters = {wishlist:{q:'',language:''},songs: {q:'', language:'', status:'
 const wishSort = {key:'',direction:'asc'};
 const songSort = {key:'', direction:'asc'};
 const songCollator = new Intl.Collator('zh-CN', {numeric:true, sensitivity:'base'});
+const textCollator = songCollator;
 
 function today() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  return new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 }
 const tags = values => values.map(v => `<span class="language">${E(v)}</span>`).join('');
 const badge = status => `<span class="badge ${['大饼','待确认'].includes(status)?'warn':['取消','已取消'].includes(status)?'cancel':''}">${E(status)}</span>`;
@@ -188,7 +188,7 @@ function renderSongSort(focusSelector) {
 
 function songTable(songs) {
   if (!songs.length) return emptyState(state.songs.length ? '没有符合条件的曲目' : '把第一首歌放进曲库', state.songs.length ? '试试其他名称、语言或状态。' : '从演过的歌，到准备中的大饼，都在这里慢慢积累。', state.songs.length ? '<button class="button" data-action="reset-filters">清除筛选</button>' : '<button class="button primary" data-action="new-song">＋ 新增曲目</button>');
-  return `<div class="table-wrap"><table><thead><tr>${songSortHeader('name','曲目名称')}${songSortHeader('version','版本')}<th>语言</th><th>状态</th>${experienceSortHeader()}<th></th></tr></thead><tbody>${songs.map(s => `<tr><td><button class="song-title" data-action="edit-song" data-id="${s.id}">${E(s.name)}</button></td><td class="muted">${E(s.version)}</td><td>${tags(s.languages)}</td><td>${badge(s.status)}</td><td class="muted">${s.played_count ? `${s.played_count} 场 <span class="tiny">· 最近 ${E(s.last_played)}</span>` : '<span class="tiny">尚未演出</span>'}</td><td><div class="row-actions"><button class="icon-button" data-action="edit-song" data-id="${s.id}">编辑</button></div></td></tr>`).join('')}</tbody></table></div><div class="table-footer"><span>显示 ${songs.length} / ${state.songs.length} 首曲目</span><span>同一首歌，不同版本分别管理</span></div>`;
+  return `<div class="table-wrap"><table><thead><tr>${songSortHeader('name','曲目名称')}${songSortHeader('version','版本')}<th>语言</th><th>状态</th>${experienceSortHeader()}<th></th></tr></thead><tbody>${songs.map(s => `<tr><td data-label="曲目名称"><button class="song-title" data-action="edit-song" data-id="${s.id}">${E(s.name)}</button></td><td class="muted" data-label="版本">${E(s.version)}</td><td data-label="语言">${tags(s.languages)}</td><td data-label="状态">${badge(s.status)}</td><td class="muted" data-label="演出经历">${s.played_count ? `${s.played_count} 场 <span class="tiny">· 最近 ${E(s.last_played)}</span>` : '<span class="tiny">尚未演出</span>'}</td><td data-label=""><div class="row-actions"><button class="icon-button" data-action="edit-song" data-id="${s.id}">编辑</button></div></td></tr>`).join('')}</tbody></table></div><div class="table-footer"><span>显示 ${songs.length} / ${state.songs.length} 首曲目</span><span>同一首歌，不同版本分别管理</span></div>`;
 }
 
 function renderSongs() {
@@ -209,7 +209,7 @@ function visibleWishes() {
 }
 function wishTable(rows) {
   if(!rows.length)return emptyState(state.wishlist.length?'没有符合条件的愿望':'下一首想排什么？',state.wishlist.length?'试试其他名称或语言。':'把想排的歌放在这里，记下发起人和支持的伙伴。',state.wishlist.length?'<button class="button" data-action="reset-filters">清除筛选</button>':readonly?'':'<button class="button primary" data-action="new-wish">＋ 新增愿望</button>');
-  return `<div class="table-wrap"><table><thead><tr>${songSortHeader('name','曲目名称',wishSort,'sort-wishes')}${songSortHeader('version','版本',wishSort,'sort-wishes')}<th>语言</th><th>发起人</th><th>我也想排</th>${readonly?'':'<th></th><th>加入曲库</th>'}</tr></thead><tbody>${rows.map(w=>`<tr><td>${readonly?`<strong>${E(w.name)}</strong>`:`<button class="song-title" data-action="edit-wish" data-id="${w.id}">${E(w.name)}</button>`}</td><td class="muted">${E(w.version)}</td><td>${tags(w.languages)}</td><td>${tags([memberLabel(w.initiator)])}</td><td>${w.supporters.length?tags(supportLabels(w.supporters)):'<span class="muted">—</span>'}</td>${readonly?'':`<td><button class="icon-button" data-action="edit-wish" data-id="${w.id}">编辑</button></td><td><button class="button small" data-action="move-wish" data-id="${w.id}">加入曲库</button></td>`}</tr>`).join('')}</tbody></table></div><div class="table-footer">显示 ${rows.length} / ${state.wishlist.length} 首愿望</div>`;
+  return `<div class="table-wrap"><table><thead><tr>${songSortHeader('name','曲目名称',wishSort,'sort-wishes')}${songSortHeader('version','版本',wishSort,'sort-wishes')}<th>语言</th><th>发起人</th><th>我也想排</th>${readonly?'':'<th></th><th>加入曲库</th>'}</tr></thead><tbody>${rows.map(w=>`<tr><td data-label="曲目名称">${readonly?`<strong>${E(w.name)}</strong>`:`<button class="song-title" data-action="edit-wish" data-id="${w.id}">${E(w.name)}</button>`}</td><td class="muted" data-label="版本">${E(w.version)}</td><td data-label="语言">${tags(w.languages)}</td><td data-label="发起人">${tags([memberLabel(w.initiator)])}</td><td data-label="我也想排">${w.supporters.length?tags(supportLabels(w.supporters)):'<span class="muted">—</span>'}</td>${readonly?'':`<td data-label=""><button class="icon-button" data-action="edit-wish" data-id="${w.id}">编辑</button></td><td data-label="加入曲库"><button class="button small" data-action="move-wish" data-id="${w.id}">加入曲库</button></td>`}</tr>`).join('')}</tbody></table></div><div class="table-footer">显示 ${rows.length} / ${state.wishlist.length} 首愿望</div>`;
 }
 function renderWishes() {
   const f=filters.wishlist,langs=languageOptions;
@@ -238,7 +238,7 @@ function eventTable(events) {
     const filtered = f.q || f.language || f.year || f.cancelled;
     return emptyState(filtered ? '没有符合条件的演出' : view === 'history' ? '把登台的日子留在这里' : '下一场演出，从这里开始', filtered ? '调整筛选条件后再看看。' : view === 'history' ? '完成演出后自动收录，也可以补录过去的演出。' : '填写演出信息，从曲库挑选歌单，为下一次登台做好准备。', filtered ? '<button class="button" data-action="reset-filters">清除筛选</button>' : `<button class="button primary" data-action="${view==='history'?'new-history':'new-event'}">＋ ${view==='history'?'补录历史演出':'新建演出'}</button>`);
   }
-  return `<div class="table-wrap"><table><thead><tr><th>演出日期</th><th>演出名字</th><th>地点 / 主办方</th><th>语言</th><th>歌单</th><th>状态</th><th></th></tr></thead><tbody>${events.map(e => `<tr><td class="nowrap">${E(e.date)}</td><td><button class="event-title" data-action="detail" data-id="${e.id}">${E(e.name)}</button></td><td><div>${E(e.venue || '地点待定')}</div><div class="muted tiny">${E(e.organizer || '主办方待定')}</div></td><td>${tags(e.languages)}</td><td class="muted">${e.items.length} 首</td><td>${badge(displayStatus(e))}</td><td><button class="icon-button" data-action="detail" data-id="${e.id}">查看 ↗</button></td></tr>`).join('')}</tbody></table></div><div class="table-footer"><span>共 ${events.length} 场演出</span>${view==='upcoming'?'<span>演出结束后，确认实际歌单即可归档</span>':''}</div>`;
+  return `<div class="table-wrap"><table><thead><tr><th>演出日期</th><th>演出名字</th><th>地点 / 主办方</th><th>语言</th><th>歌单</th><th>状态</th><th></th></tr></thead><tbody>${events.map(e => `<tr><td class="nowrap" data-label="演出日期">${E(e.date)}</td><td data-label="演出名字"><button class="event-title" data-action="detail" data-id="${e.id}">${E(e.name)}</button></td><td data-label="地点 / 主办方"><div><div>${E(e.venue || '地点待定')}</div><div class="muted tiny">${E(e.organizer || '主办方待定')}</div></div></td><td data-label="语言">${tags(e.languages)}</td><td class="muted" data-label="歌单">${e.items.length} 首</td><td data-label="状态">${badge(displayStatus(e))}</td><td data-label=""><button class="icon-button" data-action="detail" data-id="${e.id}">查看 ↗</button></td></tr>`).join('')}</tbody></table></div><div class="table-footer"><span>共 ${events.length} 场演出</span>${view==='upcoming'?'<span>演出结束后，确认实际歌单即可归档</span>':''}</div>`;
 }
 
 function renderEvents() {
@@ -261,15 +261,15 @@ function renderEvents() {
 
 const SCHEDULE_KINDS = ['排练', '演出', '其他'];
 const weekdayCN = date => '周' + ['日', '一', '二', '三', '四', '五', '六'][new Date(`${date}T00:00:00Z`).getUTCDay()];
-const dateLabel = date => `${Number(date.slice(5, 7))}月${Number(date.slice(8, 10))}日 ${weekdayCN(date)}`;
-const entrySort = (a, b) => (a.time || '99:99').localeCompare(b.time || '99:99') || (a.type === 'schedule' ? 0 : 1) - (b.type === 'schedule' ? 0 : 1) || a.title.localeCompare(b.title, 'zh-CN');
+const dateLabel = (date, withYear = false) => `${withYear ? date.slice(0, 4) + '年' : ''}${Number(date.slice(5, 7))}月${Number(date.slice(8, 10))}日 ${weekdayCN(date)}`;
+const entrySort = (a, b) => (a.time || '99:99').localeCompare(b.time || '99:99') || (a.type === 'schedule' ? 0 : 1) - (b.type === 'schedule' ? 0 : 1) || textCollator.compare(a.title, b.title);
 
 function calendarEntries() {
   const entries = [];
   for (const row of (state.schedule || [])) entries.push({...row, type: 'schedule', kind: row.kind || '排练', time: row.time || ''});
   for (const event of state.performances) {
     if (event.status === '已取消') continue;
-    entries.push({type: 'performance', id: event.id, date: event.date, time: '', title: event.name, kind: '演出', location: event.venue || '', organizer: event.organizer || '', status: event.status});
+    entries.push({type: 'performance', id: event.id, date: event.date, time: '', title: event.name, kind: '演出', location: event.venue || '', organizer: event.organizer || '', status: displayStatus(event)});
   }
   return entries;
 }
@@ -287,46 +287,54 @@ function entriesByDate() {
 function scheduleById(id) { return (state.schedule || []).find(s => s.id === id); }
 
 function renderAgendaRow(entry, showDate = false) {
-  const meta = [showDate ? dateLabel(entry.date) : '', entry.time || '', entry.location || ''].filter(Boolean).join(' · ');
+  const timeText = entry.type === 'schedule' && !entry.time ? '全天' : (entry.time || '');
+  const yearDiff = entry.date.slice(0,4) !== today().slice(0,4);
+  const meta = [showDate ? dateLabel(entry.date, yearDiff) : '', timeText, entry.location || ''].filter(Boolean).join(' · ');
+  const fullTitle = [entry.title, entry.location, entry.note].filter(Boolean).join(' · ');
   if (entry.type === 'performance') {
-    return `<div class="agenda-item"><span class="kind-dot kind-${entry.kind}"></span><div class="agenda-main"><div class="agenda-title">${E(entry.title)} <span class="badge neutral">${E(entry.status)}</span></div><p>${E(meta || '演出安排')}${entry.organizer ? ` · 主办 ${E(entry.organizer)}` : ''}</p></div><button class="icon-button" type="button" data-action="agenda-performance" data-id="${E(entry.id)}">查看 ↗</button></div>`;
+    return `<div class="agenda-item" title="${E(fullTitle)}"><span class="kind-dot kind-${E(entry.kind)}"></span><div class="agenda-main"><div class="agenda-title" title="${E(entry.title)}">${E(entry.title)} <span class="badge neutral">${E(entry.status)}</span></div><p>${E(meta || '演出安排')}${entry.organizer ? ` · 主办 ${E(entry.organizer)}` : ''}</p></div><button class="icon-button" type="button" data-action="agenda-performance" data-id="${E(entry.id)}">查看 ↗</button></div>`;
   }
-  const note = entry.note ? ` · ${E(entry.note.slice(0, 48))}${entry.note.length > 48 ? '…' : ''}` : '';
-  return `<div class="agenda-item"><span class="kind-dot kind-${entry.kind}"></span><div class="agenda-main"><div class="agenda-title">${E(entry.title)} <span class="badge neutral">${E(entry.kind)}</span></div><p>${E(meta || '全天')}${note}</p></div><button class="icon-button" type="button" data-action="edit-schedule" data-id="${E(entry.id)}">编辑</button></div>`;
+  const noteChars = entry.note ? [...entry.note] : [];
+  const note = noteChars.length ? ` · ${E(noteChars.slice(0, 48).join(''))}${noteChars.length > 48 ? '…' : ''}` : '';
+  return `<div class="agenda-item" title="${E(fullTitle)}"><span class="kind-dot kind-${E(entry.kind)}"></span><div class="agenda-main"><div class="agenda-title" title="${E(entry.title)}">${E(entry.title)} <span class="badge neutral">${E(entry.kind)}</span></div><p>${E(meta || '全天')}${note}</p></div><button class="icon-button" type="button" data-action="edit-schedule" data-id="${E(entry.id)}">编辑</button></div>`;
 }
 
 function renderUpcomingRow(entry) {
-  return `<button class="upcoming-item kind-${entry.kind}" type="button" data-action="cal-jump" data-date="${E(entry.date)}"><span class="up-date"><b>${E(entry.date.slice(5).replace('-', '.'))}</b><small>${E(weekdayCN(entry.date).slice(1))}</small></span><span class="up-main"><strong>${E(entry.title)}</strong><small>${E(entry.kind)}${entry.time ? ' · ' + E(entry.time) : ''}${entry.location ? ' · ' + E(entry.location) : ''}</small></span></button>`;
+  const timeText = entry.time || (entry.type === 'schedule' ? '全天' : '');
+  const yearDiff = entry.date.slice(0,4) !== today().slice(0,4);
+  const shortDate = yearDiff ? entry.date.slice(2).replaceAll('-', '.') : entry.date.slice(5).replace('-', '.');
+  return `<button class="upcoming-item kind-${E(entry.kind)}" type="button" data-action="cal-jump" data-date="${E(entry.date)}" title="${E(entry.title)}"><span class="up-date"><b>${E(shortDate)}</b><small>${E(weekdayCN(entry.date).slice(1))}</small></span><span class="up-main"><strong>${E(entry.title)}</strong><small>${E(entry.kind)}${timeText ? ' · ' + E(timeText) : ''}${entry.location ? ' · ' + E(entry.location) : ''}</small></span></button>`;
 }
 
 function renderCalendar() {
   const todayStr = today();
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(calMonth)) calMonth = todayStr.slice(0, 7);
   const [yy, mm] = calMonth.split('-').map(Number);
   const byDate = entriesByDate();
   const upcoming = calendarEntries()
     .filter(e => e.date >= todayStr && (e.type === 'schedule' || e.status === '计划中'))
-    .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '99:99').localeCompare(b.time || '99:99') || a.title.localeCompare(b.title, 'zh-CN'));
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '99:99').localeCompare(b.time || '99:99') || textCollator.compare(a.title, b.title));
   const selected = byDate.get(selectedDate) || [];
   const first = new Date(Date.UTC(yy, mm - 1, 1));
   const gridStart = first.getTime() - ((first.getUTCDay() + 6) % 7) * 86400000;
   const cells = [];
   for (let i = 0; i < 42; i++) {
     const d = new Date(gridStart + i * 86400000);
-    const iso = d.toISOString().slice(0, 10);
+    const iso = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
     const dayEntries = byDate.get(iso) || [];
     const inMonth = iso.slice(0, 7) === calMonth;
-    const chips = dayEntries.slice(0, 3).map(e => `<button class="cal-chip kind-${E(e.kind)}" type="button" data-action="cal-entry" data-type="${e.type}" data-id="${E(e.id)}" title="${E(`${e.time ? e.time + ' ' : ''}${e.title}`)}">${e.time ? `<span class="chip-time">${E(e.time)}</span>` : ''}<span class="chip-title">${E(e.title)}</span></button>`).join('');
-    const more = dayEntries.length > 3 ? `<span class="cal-more">+${dayEntries.length - 3}</span>` : '';
-    const dots = dayEntries.slice(0, 4).map(e => `<span class="cal-dot kind-${E(e.kind)}"></span>`).join('');
+    const chips = dayEntries.slice(0, 2).map(e => `<button class="cal-chip kind-${E(e.kind)}" type="button" data-action="cal-entry" data-type="${e.type}" data-id="${E(e.id)}" title="${E(`${e.time ? e.time + ' ' : ''}${e.title}`)}"><span class="chip-title">${E(e.title)}</span>${e.time ? `<span class="chip-time">${E(e.time)}</span>` : ''}</button>`).join('');
+    const more = dayEntries.length > 2 ? `<span class="cal-more">+${dayEntries.length - 2}</span>` : '';
+    const dots = dayEntries.slice(0, 4).map(e => `<span class="cal-dot kind-${E(e.kind)}"></span>`).join('') + (dayEntries.length > 4 ? `<span class="cal-more dots-more">+${dayEntries.length - 4}</span>` : '');
     cells.push(`<div class="cal-cell${inMonth ? '' : ' is-out'}${iso === selectedDate ? ' selected' : ''}${iso === todayStr ? ' is-today' : ''}" data-action="select-date" data-date="${iso}">
-      <button class="cal-day${iso === todayStr ? ' today' : ''}" type="button" data-action="select-date" data-date="${iso}" aria-label="${E(dateLabel(iso))}${dayEntries.length ? `，${dayEntries.length} 项安排` : ''}">${d.getUTCDate()}</button>
+      <button class="cal-day${iso === todayStr ? ' today' : ''}" type="button" data-action="select-date" data-date="${iso}" aria-pressed="${iso === selectedDate}"${iso === todayStr ? ' aria-current="date"' : ''} aria-label="${E(dateLabel(iso))}${dayEntries.length ? `，${dayEntries.length} 项安排` : ''}">${d.getUTCDate()}</button>
       <div class="cal-chips">${chips}${more}</div>
       <div class="cal-dots" aria-hidden="true">${dots}</div>
     </div>`);
   }
   const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
   const selectedList = selected.length ? selected.map(e => renderAgendaRow(e)).join('') : '<p class="agenda-empty">这一天还没有安排。</p>';
-  const upcomingList = upcoming.length ? upcoming.slice(0, 8).map(renderUpcomingRow).join('') : '<p class="agenda-empty">接下来暂无安排。</p>';
+  const upcomingList = upcoming.length ? upcoming.map(renderUpcomingRow).join('') : '<p class="agenda-empty">接下来暂无安排。</p>';
   return shellHeader('日程', 'ON THE CALENDAR', '排练、集合与接下来的每一场安排。演出日程会自动同步到日历。', '<button class="button" data-action="cal-today">回到今天</button><button class="button primary" data-action="new-schedule">＋ 新增日程</button>') +
     `<div class="calendar-layout">
       <section class="cal-panel" aria-label="月历">
@@ -339,20 +347,21 @@ function renderCalendar() {
       </section>
       <aside class="agenda-panel">
         <section class="agenda-card">
-          <div class="agenda-head"><div><p class="eyebrow">SELECTED DAY</p><h2>${E(dateLabel(selectedDate))}</h2></div><button class="button small" type="button" data-action="new-schedule" data-date="${selectedDate}">＋ 新增</button></div>
+          <div class="agenda-head"><div><p class="eyebrow">SELECTED DAY</p><h2>${E(dateLabel(selectedDate, selectedDate.slice(0, 4) !== today().slice(0, 4)))}</h2></div><button class="button small" type="button" data-action="new-schedule" data-date="${E(selectedDate)}">＋ 新增</button></div>
           <div class="agenda-list">${selectedList}</div>
         </section>
         <section class="agenda-card">
           <div class="agenda-head"><div><p class="eyebrow">UP NEXT</p><h2>接下来</h2></div><span class="tiny muted">${upcoming.length} 项</span></div>
-          <div class="agenda-list">${upcomingList}</div>
+          <div class="agenda-list upcoming-list">${upcomingList}</div>
         </section>
       </aside>
     </div>`;
 }
 
-function openSchedule(id, datePrefill) {
+async function openSchedule(id, datePrefill) {
   if (readonly) return;
   const record = id && scheduleById(id);
+  if (id && !record) { await refresh(); toast('日程已不存在，已刷新'); return; }
   draft = record ? structuredClone(record) : {date: datePrefill || selectedDate || today(), time: '', title: '', kind: '排练', location: '', note: ''};
   draft.generation = state.generation; dialogKind = 'schedule'; dirty = false; editor.className = 'narrow';
   $('#editor-content').innerHTML = `<form id="schedule-form">${editorHeader(record ? '编辑日程' : '新增日程', '日程仅乐队内部可见，不会同步到公开官网。')}<div class="editor-body"><div class="form-error" role="alert"></div><div class="form-grid">
@@ -362,7 +371,7 @@ function openSchedule(id, datePrefill) {
     <label class="field">类型<select name="kind">${SCHEDULE_KINDS.map(k => `<option ${k === draft.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
     <label class="field">地点<input name="location" maxlength="500" placeholder="可留空，之后补充" value="${E(draft.location)}"></label>
     <label class="field full">备注<textarea name="note" maxlength="2000" placeholder="排练曲目、集合方式或其他说明…">${E(draft.note)}</textarea></label>
-  </div></div><div class="editor-footer"><div>${record ? `<button type="button" class="button small danger" data-action="delete-schedule" data-id="${record.id}">删除日程</button>` : ''}</div><div class="actions"><button type="button" class="button" data-action="close-editor">取消</button><button class="button primary" type="submit">保存日程</button></div></div></form>`;
+  </div></div><div class="editor-footer"><div>${record ? `<button type="button" class="button small danger" data-action="delete-schedule" data-id="${E(record.id)}">删除日程</button>` : ''}</div><div class="actions"><button type="button" class="button" data-action="close-editor">取消</button><button class="button primary" type="submit">保存日程</button></div></div></form>`;
   editor.showModal();
 }
 
@@ -374,6 +383,7 @@ const fmtSize = bytes => {
   return `${n >= 10 ? n.toFixed(0) : n.toFixed(1)} ${units[i]}`;
 };
 const fmtMtime = ms => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const fmtSaved = iso => { const d = new Date(iso); return Number.isFinite(+d) ? new Intl.DateTimeFormat('zh-CN', {timeZone:'Asia/Shanghai', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false}).format(d) : String(iso || ''); };
 const FILE_KIND_LABEL = {image: '图片', video: '视频', audio: '音频', pdf: 'PDF', text: '文本', design: '设计源文件', doc: '文档', archive: '压缩包', other: '文件'};
 const fileUrl = (endpoint, entry, extra = '') => `${API_BASE}${endpoint}?path=${encodeURIComponent(entry.path)}&sig=${encodeURIComponent(entry.sig || '')}${extra ? '&' + extra : ''}`;
 const filesFiltered = () => {
@@ -423,7 +433,7 @@ function renderFiles() {
   const entries = filesFiltered();
   return header + `<div class="files-panel">
     <div class="files-toolbar">
-      <nav class="file-crumbs" aria-label="文件夹路径">${crumbs}</nav>
+      <div class="file-crumbs" role="navigation" aria-label="文件夹路径">${crumbs}</div>
       <div class="files-tools"><div class="search"><input id="files-search" aria-label="在当前文件夹搜索" placeholder="在当前文件夹搜索…" value="${E(filesState.query)}"></div><span class="files-meta" id="files-meta">${E(filesMetaText(entries))}</span></div>
     </div>
     <div id="files-results">${filesGridHTML(entries)}</div>
@@ -458,10 +468,10 @@ function renderDetail(event) {
   const history = event.status === '已完成';
   const warnings = !history ? event.items.filter(i => i.current_status !== '可演') : [];
   return `<button class="back-button" data-action="back">← 返回${history?'历史记录':'演出安排'}</button>` + shellHeader(E(event.name), history ? 'PERFORMANCE ARCHIVE' : 'PERFORMANCE DETAILS', `${E(event.date)}　${badge(displayStatus(event))}`, `<button class="button" data-action="export-event" data-id="${event.id}">导出 Excel</button><button class="button" data-action="copy-event" data-id="${event.id}">复制为新演出</button><button class="button primary" data-action="edit-event" data-id="${event.id}">${history?'更正记录':'编辑演出'}</button>`) +
-    `<div class="detail-card"><dl class="detail-meta">${[['演出日期',E(event.date)],['主办方',E(event.organizer || '待定')],['地点',E(event.venue || '待定')],['语言',tags(event.languages)],['歌单曲目',`${event.items.length} 首`],['最后保存',E(event.updated_at.slice(0,16).replace('T',' '))]].map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div>` +
+    `<div class="detail-card"><dl class="detail-meta">${[['演出日期',E(event.date)],['主办方',E(event.organizer || '待定')],['地点',E(event.venue || '待定')],['语言',tags(event.languages)],['歌单曲目',`${event.items.length} 首`],['最后保存',E(fmtSaved(event.updated_at))]].map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div>` +
     (warnings.length ? `<div class="notice">歌单中有 ${warnings.length} 首曲目处于“大饼”或“取消”状态，请在演出前核对。</div>` : '') +
     `<div class="section-heading"><h2>${history?'实际演出歌单':'演出歌单'}</h2><span>${event.items.length} 首</span></div>` +
-    (event.items.length ? `<div class="table-wrap"><table><thead><tr><th>顺序</th><th>曲目名称</th><th>版本</th><th>语言</th><th>本场备注</th>${history?'':'<th>曲目状态</th>'}</tr></thead><tbody>${event.items.map((i,n)=>`<tr><td class="muted">${String(n+1).padStart(2,'0')}</td><td><strong>${E(i.song.name)}</strong></td><td class="muted">${E(i.song.version)}</td><td>${tags(i.song.languages)}</td><td class="detail-note muted">${E(i.note || '—')}</td>${history?'':`<td>${badge(i.current_status)}</td>`}</tr>`).join('')}</tbody></table></div>` : emptyState('歌单还在等待第一首歌', '点击“编辑演出”，从曲库添加曲目。')) +
+    (event.items.length ? `<div class="table-wrap"><table><thead><tr><th>顺序</th><th>曲目名称</th><th>版本</th><th>语言</th><th>本场备注</th>${history?'':'<th>曲目状态</th>'}</tr></thead><tbody>${event.items.map((i,n)=>`<tr><td class="muted" data-label="顺序">${String(n+1).padStart(2,'0')}</td><td data-label="曲目名称"><strong>${E(i.song.name)}</strong></td><td class="muted" data-label="版本">${E(i.song.version)}</td><td data-label="语言">${tags(i.song.languages)}</td><td class="detail-note muted" data-label="本场备注">${E(i.note || '—')}</td>${history?'':`<td data-label="曲目状态">${badge(i.current_status)}</td>`}</tr>`).join('')}</tbody></table></div>` : emptyState('歌单还在等待第一首歌', '点击“编辑演出”，从曲库添加曲目。')) +
     (history ? '<p class="history-note">显示演出归档时的曲目信息。之后修改曲库不会改变这份记录。</p>' : '') +
     `<div class="section-heading actions"><button class="button small danger" data-action="delete-event" data-id="${event.id}">删除${history?'历史记录':'演出'}</button>${event.status==='计划中'?`<button class="button primary" data-action="complete-event" data-id="${event.id}">核对歌单并完成演出</button>`:''}</div>`;
 }
@@ -476,7 +486,7 @@ function render() {
   if (calCount) calCount.textContent = (state.schedule || []).filter(s => s.date >= todayStr).length + state.performances.filter(e => e.status === '计划中' && e.date >= todayStr).length;
   const filesCount = $('#files-count');
   if (filesCount) filesCount.textContent = filesState.loaded ? filesState.entries.length : (filesState.loading ? '…' : '0');
-  $$('nav button').forEach(b=>{b.classList.toggle('active',b.dataset.view===view);b.setAttribute('aria-current',b.dataset.view===view?'page':'false');});
+  $$('nav button').forEach(b=>{const active=b.dataset.view===view;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
   $('#breadcrumb').textContent = `工作空间 / ${{upcoming:'未来演出',calendar:'日程',songs:'曲库',history:'历史记录',wishlist:'愿望单',files:'资料'}[view]}${detailId?' / 演出详情':''}`;
   const event = detailId && eventById(detailId);
   if (!event) detailId = null;
@@ -541,14 +551,21 @@ async function saveForm(event) {
   const box = $('.form-error', form);
   box.textContent = '';
   const data = new FormData(form);
-  const payload = {...draft, name:data.get('name'), languages:languagesFromText(data.get('languages') ?? '')};
   const kind = dialogKind;
+  let payload;
+  if (kind === 'schedule') {
+    payload = {generation: draft.generation};
+    if (draft.id) { payload.id = draft.id; payload.revision = draft.revision; }
+    Object.assign(payload, {title:data.get('title'), date:data.get('date'), time:data.get('time') || '', kind:data.get('kind'), location:data.get('location') || '', note:data.get('note') || ''});
+  } else {
+    payload = {...draft, name:data.get('name'), languages:languagesFromText(data.get('languages') ?? '')};
+  }
   if (kind === 'wish') {
     payload.version = data.get('version'); payload.initiator = data.get('initiator'); payload.supporters = textWishes()?data.get('supporters'):data.getAll('supporters');
   } else if (kind === 'song') {
     payload.version = data.get('version'); payload.status = data.get('status');
   } else if (kind === 'schedule') {
-    Object.assign(payload, {title:data.get('title'),date:data.get('date'),time:data.get('time') || '',kind:data.get('kind'),location:data.get('location') || '',note:data.get('note') || ''});
+    // already assembled above
   } else {
     Object.assign(payload, {date:data.get('date'),organizer:data.get('organizer'),venue:data.get('venue'),status:data.get('status') || '已完成'});
     if (event.submitter?.value === 'complete') {
@@ -567,6 +584,8 @@ async function saveForm(event) {
     await refresh(); toast('已保存');
   } catch(e) {
     box.textContent = e.message;
+    box.setAttribute('tabindex','-1');
+    box.focus({preventScroll:true});
     box.scrollIntoView({block:'nearest'});
   } finally { buttons.forEach(b=>b.disabled=false); if(editor.open && dialogKind==='event') renderSetlist(); }
 }
@@ -574,7 +593,7 @@ async function saveForm(event) {
 function openBackup() {
   if (readonly) return;
   dialogKind = 'backup'; dirty = false; editor.className='narrow';
-  $('#editor-content').innerHTML = `${editorHeader('备份与恢复','备份包含当前乐队的全部曲目、演出、历史歌单和愿望单。')}<div class="editor-body"><section class="backup-section"><h3>保存完整备份</h3><p>下载网页版 JSON 备份，建议另存到移动硬盘或云盘。Excel 用于分享歌单，数据库备份用于恢复全部内容。</p><button class="button primary" data-action="download-backup">下载备份</button></section><section class="backup-section"><h3>从备份恢复</h3><p>恢复会替换当前乐队的数据。应用会在数据库中保留最近一次恢复前的备份。</p><input class="file-input" id="restore-file" type="file" accept=".json,application/json" aria-label="选择数据库备份"><button class="button danger" data-action="restore">恢复所选备份</button><button class="button" data-action="previous-backup">下载最近一次恢复前的备份</button></section><p class="muted tiny">数据保存在云端。旧版 JSON 备份不包含愿望单，恢复时会保留现有愿望。网页版使用 JSON 备份；本地版的 SQLite 备份需要转换后导入。</p></div><div class="editor-footer"><span></span><button class="button" data-action="close-editor">完成</button></div>`;
+  $('#editor-content').innerHTML = `${editorHeader('备份与恢复','备份包含当前乐队的全部曲目、演出、历史歌单、愿望单与日程。')}<div class="editor-body"><section class="backup-section"><h3>保存完整备份</h3><p>下载网页版 JSON 备份，建议另存到移动硬盘或云盘。Excel 用于分享歌单，数据库备份用于恢复全部内容。</p><div class="actions"><button class="button primary" data-action="download-backup">下载备份</button></div></section><section class="backup-section"><h3>从备份恢复</h3><p>恢复会替换当前乐队的数据。应用会在数据库中保留最近一次恢复前的备份。</p><input class="file-input" id="restore-file" type="file" accept=".json,application/json" aria-label="选择数据库备份"><div class="actions"><button class="button danger" data-action="restore">恢复所选备份</button><button class="button" data-action="previous-backup">下载最近一次恢复前的备份</button></div></section><p class="muted tiny">数据保存在云端。旧版 JSON 备份不包含愿望单或日程，恢复时会保留现有内容。网页版使用 JSON 备份；本地版的 SQLite 备份需要转换后导入。</p></div><div class="editor-footer"><span></span><button class="button" data-action="close-editor">完成</button></div>`;
   editor.showModal();
 }
 
@@ -605,12 +624,24 @@ async function action(name, el) {
   }
   if(name==='cal-prev' || name==='cal-next') {
     const [y,m]=calMonth.split('-').map(Number);
-    const d=new Date(Date.UTC(y,m-1+(name==='cal-next'?1:-1),1));
+    const d=new Date(0); d.setUTCFullYear(y, m-1+(name==='cal-next'?1:-1), 1); d.setUTCHours(0,0,0,0);
+    if (d.getUTCFullYear() < 1900 || d.getUTCFullYear() > 2100) return;
     calMonth=`${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`;
-    render(); return;
+    if (selectedDate.slice(0,7) !== calMonth) selectedDate = today().slice(0,7) === calMonth ? today() : `${calMonth}-01`;
+    render(); document.querySelector(`[data-action="${name}"]`)?.focus({preventScroll:true}); return;
   }
   if(name==='cal-today') { calMonth=today().slice(0,7); selectedDate=today(); render(); return; }
-  if(name==='select-date' || name==='cal-jump') { selectedDate=el.dataset.date; calMonth=selectedDate.slice(0,7); render(); return; }
+  if(name==='select-date' || name==='cal-jump') {
+    const date = String(el.dataset.date || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    selectedDate=date; calMonth=date.slice(0,7); render();
+    document.querySelector(`.cal-day[data-date="${date}"]`)?.focus({preventScroll:true});
+    if (typeof matchMedia === 'function' && matchMedia('(max-width:760px)').matches) {
+      const card = document.querySelector('.agenda-card');
+      if (card && card.scrollIntoView) card.scrollIntoView({block:'nearest', behavior:'smooth'});
+    }
+    return;
+  }
   if(name==='cal-entry' || name==='agenda-performance') {
     if(el.dataset.type==='performance' || name==='agenda-performance') {
       const event=eventById(id); if(!event)return;
