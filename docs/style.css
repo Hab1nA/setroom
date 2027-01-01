@@ -420,3 +420,4 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--focus);outline-o
   .table-wrap .detail-note{max-width:none;text-align:right;}
   .table-wrap .tiny{white-space:normal;}
 }
+.filters .check input{width:15px;height:15px;min-height:0;}
