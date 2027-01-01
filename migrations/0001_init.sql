@@ -55,5 +55,14 @@ CREATE TABLE restore_backup (
   created_at TEXT NOT NULL, payload TEXT NOT NULL
 );
 
+
+CREATE TABLE schedule (
+  id TEXT PRIMARY KEY, date TEXT NOT NULL, time TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('排练','演出','其他')),
+  location TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
+  revision INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE INDEX schedule_date ON schedule(date,time,created_at,id);
+
 CREATE TABLE request_limits (bucket TEXT PRIMARY KEY, hits INTEGER NOT NULL, expires INTEGER NOT NULL);
 CREATE INDEX request_limits_expiry ON request_limits(expires);

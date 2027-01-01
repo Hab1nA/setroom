@@ -1,7 +1,8 @@
 // Tiny D1-compatible adapter over Node's built-in node:sqlite (Node >= 22.5).
 // Keeps upstream store.js unchanged in shape: prepare().bind().first()/all() + batch().
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 export function openDatabase(path) {
   const sqlite = new DatabaseSync(path);
@@ -30,7 +31,12 @@ export function openDatabase(path) {
 
 export function migrate(db, migrationFile) {
   const exists = db.sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='app_meta'").get();
-  if (exists) return false;
-  db.sqlite.exec(readFileSync(migrationFile, 'utf8'));
-  return true;
+  if (!exists) db.sqlite.exec(readFileSync(migrationFile, 'utf8'));
+  // Incremental migrations for existing databases (each file must be idempotent).
+  const dir = dirname(migrationFile);
+  for (const name of ['0002_schedule.sql']) {
+    const file = join(dir, name);
+    if (existsSync(file)) db.sqlite.exec(readFileSync(file, 'utf8'));
+  }
+  return !exists;
 }

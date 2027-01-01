@@ -10,8 +10,10 @@ const setToken = value => { try { value ? localStorage.setItem(TOKEN_KEY, value)
 let lastTokenRefresh = 0;
 const readonly = false;
 const editor = $('#editor');
-let state = {songs: [], performances: [], wishlist: [], members: [], generation: ''};
-let view = ['songs', 'history', 'wishlist'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'upcoming';
+let state = {songs: [], performances: [], wishlist: [], schedule: [], members: [], generation: ''};
+let view = ['calendar', 'songs', 'history', 'wishlist'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'upcoming';
+let calMonth = today().slice(0, 7);
+let selectedDate = today();
 let detailId = null;
 let dirty = false;
 let stopped = false;
@@ -256,6 +258,113 @@ function renderEvents() {
   return content;
 }
 
+const SCHEDULE_KINDS = ['排练', '演出', '其他'];
+const weekdayCN = date => '周' + ['日', '一', '二', '三', '四', '五', '六'][new Date(`${date}T00:00:00Z`).getUTCDay()];
+const dateLabel = date => `${Number(date.slice(5, 7))}月${Number(date.slice(8, 10))}日 ${weekdayCN(date)}`;
+const entrySort = (a, b) => (a.time || '99:99').localeCompare(b.time || '99:99') || (a.type === 'schedule' ? 0 : 1) - (b.type === 'schedule' ? 0 : 1) || a.title.localeCompare(b.title, 'zh-CN');
+
+function calendarEntries() {
+  const entries = [];
+  for (const row of (state.schedule || [])) entries.push({...row, type: 'schedule', kind: row.kind || '排练', time: row.time || ''});
+  for (const event of state.performances) {
+    if (event.status === '已取消') continue;
+    entries.push({type: 'performance', id: event.id, date: event.date, time: '', title: event.name, kind: '演出', location: event.venue || '', organizer: event.organizer || '', status: event.status});
+  }
+  return entries;
+}
+
+function entriesByDate() {
+  const map = new Map();
+  for (const entry of calendarEntries()) {
+    if (!map.has(entry.date)) map.set(entry.date, []);
+    map.get(entry.date).push(entry);
+  }
+  for (const list of map.values()) list.sort(entrySort);
+  return map;
+}
+
+function scheduleById(id) { return (state.schedule || []).find(s => s.id === id); }
+
+function renderAgendaRow(entry, showDate = false) {
+  const meta = [showDate ? dateLabel(entry.date) : '', entry.time || '', entry.location || ''].filter(Boolean).join(' · ');
+  if (entry.type === 'performance') {
+    return `<div class="agenda-item"><span class="kind-dot kind-${entry.kind}"></span><div class="agenda-main"><div class="agenda-title">${E(entry.title)} <span class="badge neutral">${E(entry.status)}</span></div><p>${E(meta || '演出安排')}${entry.organizer ? ` · 主办 ${E(entry.organizer)}` : ''}</p></div><button class="icon-button" type="button" data-action="agenda-performance" data-id="${E(entry.id)}">查看 ↗</button></div>`;
+  }
+  const note = entry.note ? ` · ${E(entry.note.slice(0, 48))}${entry.note.length > 48 ? '…' : ''}` : '';
+  return `<div class="agenda-item"><span class="kind-dot kind-${entry.kind}"></span><div class="agenda-main"><div class="agenda-title">${E(entry.title)} <span class="badge neutral">${E(entry.kind)}</span></div><p>${E(meta || '全天')}${note}</p></div><button class="icon-button" type="button" data-action="edit-schedule" data-id="${E(entry.id)}">编辑</button></div>`;
+}
+
+function renderUpcomingRow(entry) {
+  return `<button class="upcoming-item kind-${entry.kind}" type="button" data-action="cal-jump" data-date="${E(entry.date)}"><span class="up-date"><b>${E(entry.date.slice(5).replace('-', '.'))}</b><small>${E(weekdayCN(entry.date).slice(1))}</small></span><span class="up-main"><strong>${E(entry.title)}</strong><small>${E(entry.kind)}${entry.time ? ' · ' + E(entry.time) : ''}${entry.location ? ' · ' + E(entry.location) : ''}</small></span></button>`;
+}
+
+function renderCalendar() {
+  const todayStr = today();
+  const [yy, mm] = calMonth.split('-').map(Number);
+  const byDate = entriesByDate();
+  const upcoming = calendarEntries()
+    .filter(e => e.date >= todayStr && (e.type === 'schedule' || e.status === '计划中'))
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '99:99').localeCompare(b.time || '99:99') || a.title.localeCompare(b.title, 'zh-CN'));
+  const selected = byDate.get(selectedDate) || [];
+  const first = new Date(Date.UTC(yy, mm - 1, 1));
+  const gridStart = first.getTime() - ((first.getUTCDay() + 6) % 7) * 86400000;
+  const cells = [];
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(gridStart + i * 86400000);
+    const iso = d.toISOString().slice(0, 10);
+    const dayEntries = byDate.get(iso) || [];
+    const inMonth = iso.slice(0, 7) === calMonth;
+    const chips = dayEntries.slice(0, 3).map(e => `<button class="cal-chip kind-${E(e.kind)}" type="button" data-action="cal-entry" data-type="${e.type}" data-id="${E(e.id)}" title="${E(`${e.time ? e.time + ' ' : ''}${e.title}`)}">${e.time ? `<span class="chip-time">${E(e.time)}</span>` : ''}<span class="chip-title">${E(e.title)}</span></button>`).join('');
+    const more = dayEntries.length > 3 ? `<span class="cal-more">+${dayEntries.length - 3}</span>` : '';
+    const dots = dayEntries.slice(0, 4).map(e => `<span class="cal-dot kind-${E(e.kind)}"></span>`).join('');
+    cells.push(`<div class="cal-cell${inMonth ? '' : ' is-out'}${iso === selectedDate ? ' selected' : ''}${iso === todayStr ? ' is-today' : ''}" data-action="select-date" data-date="${iso}">
+      <button class="cal-day${iso === todayStr ? ' today' : ''}" type="button" data-action="select-date" data-date="${iso}" aria-label="${E(dateLabel(iso))}${dayEntries.length ? `，${dayEntries.length} 项安排` : ''}">${d.getUTCDate()}</button>
+      <div class="cal-chips">${chips}${more}</div>
+      <div class="cal-dots" aria-hidden="true">${dots}</div>
+    </div>`);
+  }
+  const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
+  const selectedList = selected.length ? selected.map(e => renderAgendaRow(e)).join('') : '<p class="agenda-empty">这一天还没有安排。</p>';
+  const upcomingList = upcoming.length ? upcoming.slice(0, 8).map(renderUpcomingRow).join('') : '<p class="agenda-empty">接下来暂无安排。</p>';
+  return shellHeader('日程', 'ON THE CALENDAR', '排练、集合与接下来的每一场安排。演出日程会自动同步到日历。', '<button class="button" data-action="cal-today">回到今天</button><button class="button primary" data-action="new-schedule">＋ 新增日程</button>') +
+    `<div class="calendar-layout">
+      <section class="cal-panel" aria-label="月历">
+        <div class="cal-toolbar">
+          <div class="cal-nav"><button class="button small ghost" type="button" data-action="cal-prev" aria-label="上个月">‹</button><h2 class="cal-month">${yy} 年 ${mm} 月</h2><button class="button small ghost" type="button" data-action="cal-next" aria-label="下个月">›</button></div>
+          <div class="cal-legend"><span><i class="cal-dot kind-排练"></i>排练</span><span><i class="cal-dot kind-演出"></i>演出</span><span><i class="cal-dot kind-其他"></i>其他</span></div>
+        </div>
+        <div class="cal-weekdays">${weekdays.map(d => `<span>${d}</span>`).join('')}</div>
+        <div class="cal-grid">${cells.join('')}</div>
+      </section>
+      <aside class="agenda-panel">
+        <section class="agenda-card">
+          <div class="agenda-head"><div><p class="eyebrow">SELECTED DAY</p><h2>${E(dateLabel(selectedDate))}</h2></div><button class="button small" type="button" data-action="new-schedule" data-date="${selectedDate}">＋ 新增</button></div>
+          <div class="agenda-list">${selectedList}</div>
+        </section>
+        <section class="agenda-card">
+          <div class="agenda-head"><div><p class="eyebrow">UP NEXT</p><h2>接下来</h2></div><span class="tiny muted">${upcoming.length} 项</span></div>
+          <div class="agenda-list">${upcomingList}</div>
+        </section>
+      </aside>
+    </div>`;
+}
+
+function openSchedule(id, datePrefill) {
+  if (readonly) return;
+  const record = id && scheduleById(id);
+  draft = record ? structuredClone(record) : {date: datePrefill || selectedDate || today(), time: '', title: '', kind: '排练', location: '', note: ''};
+  draft.generation = state.generation; dialogKind = 'schedule'; dirty = false; editor.className = 'narrow';
+  $('#editor-content').innerHTML = `<form id="schedule-form">${editorHeader(record ? '编辑日程' : '新增日程', '日程仅乐队内部可见，不会同步到公开官网。')}<div class="editor-body"><div class="form-error" role="alert"></div><div class="form-grid">
+    <label class="field full">标题<input name="title" required maxlength="200" placeholder="例如：周五排练 / Livehouse 踩点" value="${E(draft.title)}" autofocus></label>
+    <label class="field">日期<input type="date" name="date" required value="${E(draft.date)}"></label>
+    <label class="field">时间（可选）<input type="time" name="time" value="${E(draft.time)}"></label>
+    <label class="field">类型<select name="kind">${SCHEDULE_KINDS.map(k => `<option ${k === draft.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
+    <label class="field">地点<input name="location" maxlength="500" placeholder="可留空，之后补充" value="${E(draft.location)}"></label>
+    <label class="field full">备注<textarea name="note" maxlength="2000" placeholder="排练曲目、集合方式或其他说明…">${E(draft.note)}</textarea></label>
+  </div></div><div class="editor-footer"><div>${record ? `<button type="button" class="button small danger" data-action="delete-schedule" data-id="${record.id}">删除日程</button>` : ''}</div><div class="actions"><button type="button" class="button" data-action="close-editor">取消</button><button class="button primary" type="submit">保存日程</button></div></div></form>`;
+  editor.showModal();
+}
+
 function renderDetail(event) {
   const history = event.status === '已完成';
   const warnings = !history ? event.items.filter(i => i.current_status !== '可演') : [];
@@ -273,11 +382,13 @@ function render() {
   $('#songs-count').textContent = state.songs.length;
   $('#wishlist-count').textContent = state.wishlist.length;
   $('#history-count').textContent = state.performances.filter(e=>e.status==='已完成').length;
+  const todayStr = today();
+  $('#calendar-count').textContent = (state.schedule || []).filter(s => s.date >= todayStr).length + state.performances.filter(e => e.status === '计划中' && e.date >= todayStr).length;
   $$('nav button').forEach(b=>{b.classList.toggle('active',b.dataset.view===view);b.setAttribute('aria-current',b.dataset.view===view?'page':'false');});
-  $('#breadcrumb').textContent = `工作空间 / ${{upcoming:'未来演出',songs:'曲库',history:'历史记录',wishlist:'愿望单'}[view]}${detailId?' / 演出详情':''}`;
+  $('#breadcrumb').textContent = `工作空间 / ${{upcoming:'未来演出',calendar:'日程',songs:'曲库',history:'历史记录',wishlist:'愿望单'}[view]}${detailId?' / 演出详情':''}`;
   const event = detailId && eventById(detailId);
   if (!event) detailId = null;
-  $('#content').innerHTML = event ? renderDetail(event) : view === 'songs' ? renderSongs() : view === 'wishlist' ? renderWishes() : renderEvents();
+  $('#content').innerHTML = event ? renderDetail(event) : view === 'songs' ? renderSongs() : view === 'wishlist' ? renderWishes() : view === 'calendar' ? renderCalendar() : renderEvents();
 }
 
 function editorHeader(title, subtitle) {
@@ -337,12 +448,14 @@ async function saveForm(event) {
   const box = $('.form-error', form);
   box.textContent = '';
   const data = new FormData(form);
-  const payload = {...draft, name:data.get('name'), languages:languagesFromText(data.get('languages'))};
+  const payload = {...draft, name:data.get('name'), languages:languagesFromText(data.get('languages') ?? '')};
   const kind = dialogKind;
   if (kind === 'wish') {
     payload.version = data.get('version'); payload.initiator = data.get('initiator'); payload.supporters = textWishes()?data.get('supporters'):data.getAll('supporters');
   } else if (kind === 'song') {
     payload.version = data.get('version'); payload.status = data.get('status');
+  } else if (kind === 'schedule') {
+    Object.assign(payload, {title:data.get('title'),date:data.get('date'),time:data.get('time') || '',kind:data.get('kind'),location:data.get('location') || '',note:data.get('note') || ''});
   } else {
     Object.assign(payload, {date:data.get('date'),organizer:data.get('organizer'),venue:data.get('venue'),status:data.get('status') || '已完成'});
     if (event.submitter?.value === 'complete') {
@@ -353,9 +466,11 @@ async function saveForm(event) {
   const buttons = $$('button',form);
   buttons.forEach(b=>b.disabled=true);
   try {
-    const result = await request(`/api/${kind==='wish'?'wishlist':kind==='song'?'songs':'performances'}${draft.id?'/'+draft.id:''}`, payload);
+    const endpoint = kind==='wish'?'wishlist':kind==='song'?'songs':kind==='schedule'?'schedule':'performances';
+    const result = await request(`/api/${endpoint}${draft.id?'/'+draft.id:''}`, payload);
     await closeEditor(true);
     if (kind==='event') { detailId=result.id; view=payload.status==='已完成'?'history':'upcoming'; location.hash=view; }
+    if (kind==='schedule') { selectedDate=payload.date; calMonth=payload.date.slice(0,7); }
     await refresh(); toast('已保存');
   } catch(e) {
     box.textContent = e.message;
@@ -382,6 +497,29 @@ async function action(name, el) {
       await refresh();toast('已加入曲库，状态为“大饼”');
     } finally {el.disabled=false;}
     return;
+  }
+  if(name==='new-schedule')return openSchedule(null, el.dataset.date);
+  if(name==='edit-schedule')return openSchedule(id);
+  if(name==='delete-schedule') {
+    const record=scheduleById(id);
+    if(!await confirmAction('删除日程？',`“${record.title}”将被删除。`,'删除',true))return;
+    await request(`/api/schedule/${id}/delete`,{generation:draft.generation,revision:draft.revision});
+    await closeEditor(true);await refresh();toast('已删除');return;
+  }
+  if(name==='cal-prev' || name==='cal-next') {
+    const [y,m]=calMonth.split('-').map(Number);
+    const d=new Date(Date.UTC(y,m-1+(name==='cal-next'?1:-1),1));
+    calMonth=`${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`;
+    render(); return;
+  }
+  if(name==='cal-today') { calMonth=today().slice(0,7); selectedDate=today(); render(); return; }
+  if(name==='select-date' || name==='cal-jump') { selectedDate=el.dataset.date; calMonth=selectedDate.slice(0,7); render(); return; }
+  if(name==='cal-entry' || name==='agenda-performance') {
+    if(el.dataset.type==='performance' || name==='agenda-performance') {
+      const event=eventById(id); if(!event)return;
+      view=event.status==='已完成'?'history':'upcoming'; detailId=id; location.hash=view; render(); window.scrollTo(0,0); return;
+    }
+    return openSchedule(id);
   }
   if(name==='new-wish')return openWish();
   if(name==='edit-wish')return openWish(id);
@@ -466,7 +604,7 @@ document.addEventListener('click',event=>{
   const target = event.target.closest('[data-action]');
   if(target)run(()=>action(target.dataset.action,target));
 });
-document.addEventListener('submit',event=>{if(['song-form','event-form','wish-form'].includes(event.target.id)){event.preventDefault();run(()=>saveForm(event));}});
+document.addEventListener('submit',event=>{if(['song-form','event-form','wish-form','schedule-form'].includes(event.target.id)){event.preventDefault();run(()=>saveForm(event));}});
 document.addEventListener('input',event=>{
   const el=event.target;
   if(el.id==='search') { filters[view].q=el.value; $('#results').innerHTML=view==='songs'?songTable(visibleSongs()):view==='wishlist'?wishTable(visibleWishes()):eventTable(visibleEvents()); }
@@ -497,7 +635,7 @@ $('#quit').addEventListener('click',()=>run(async()=>{
   stopped=true; dirty=false; location.replace('./login.html');
 }));
 window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
-window.addEventListener('hashchange',()=>{if(!detailId&&!stopped){view=['songs','history','wishlist'].includes(location.hash.slice(1))?location.hash.slice(1):'upcoming';render();}});
+window.addEventListener('hashchange',()=>{if(!detailId&&!stopped){view=['calendar','songs','history','wishlist'].includes(location.hash.slice(1))?location.hash.slice(1):'upcoming';render();}});
 window.addEventListener('focus',()=>{
   if(editor.open||stopped)return;
   if(Date.now()-lastTokenRefresh > 60*60*1000)run(()=>refreshToken().then(refresh));

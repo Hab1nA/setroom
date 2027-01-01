@@ -38,11 +38,23 @@ function wishFields(data) {
   object(data);
   return {name:text(data.name,'曲目名称',true,200),version:text(data.version ?? '','版本',false,200) || '原版',languages:languages(data.languages),initiator:text(data.initiator,'发起人',true,200),supporters:text(data.supporters ?? '','我也想排',false,1000)};
 }
-function date(value) {
-  const raw = text(value, '演出日期', true, 10);
+function date(value, label = '演出日期') {
+  const raw = text(value, label, true, 10);
   const parsed = new Date(`${raw}T00:00:00Z`);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw) || raw.startsWith('0000') || !Number.isFinite(+parsed) || parsed.toISOString().slice(0,10) !== raw) throw new AppError('请选择有效的演出日期');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw) || raw.startsWith('0000') || !Number.isFinite(+parsed) || parsed.toISOString().slice(0,10) !== raw) throw new AppError(`请选择有效的${label}`);
   return raw;
+}
+export const SCHEDULE_KINDS = ['排练','演出','其他'];
+function scheduleTime(value) {
+  const raw = text(value ?? '', '时间', false, 5);
+  if (raw && !/^([01]\d|2[0-3]):[0-5]\d$/.test(raw)) throw new AppError('时间请使用 HH:MM 格式');
+  return raw;
+}
+function scheduleFields(data) {
+  object(data);
+  const kind = data.kind ?? '排练';
+  if (!SCHEDULE_KINDS.includes(kind)) throw new AppError('日程类型无效');
+  return {date:date(data.date,'日程日期'),time:scheduleTime(data.time),title:text(data.title,'日程标题',true,200),kind,location:text(data.location ?? '','地点'),note:text(data.note ?? '','备注',false,2000)};
 }
 function eventFields(data) {
   object(data);
@@ -75,7 +87,7 @@ export function stateOf(raw) {
       song.last_played = !song.last_played || event.date > song.last_played ? event.date : song.last_played;
     }
   }
-  return {songs,performances,wishlist:raw.wishlist,members:[],band:raw.band,generation:raw.meta.generation};
+  return {songs,performances,wishlist:raw.wishlist,schedule:raw.schedule || [],members:[],band:raw.band,generation:raw.meta.generation};
 }
 // Public projection for the official website: performance info + ordered setlist only.
 // Never includes notes, wishlist, song status, played_count, revisions or timestamps.
@@ -108,13 +120,14 @@ export function publicLiveOf(raw) {
   return {updated_at: now(), band: {name: BAND.name}, performances};
 }
 const tables = {
+  schedule:['id','date','time','title','kind','location','note','revision','created_at','updated_at'],
   wishlist:['id','name','version','languages','initiator','supporters','revision','created_at','updated_at'],
   songs:['id','name','version','languages','status','revision','created_at','updated_at'],
   performances:['id','date','name','organizer','venue','languages','status','completed_at','revision','created_at','updated_at'],
   setlist_items:['id','performance_id','song_id','position','note','snapshot'],
 };
 export function backupOf(raw) {
-  return {format:'setroom-web',version:4,band:{id:BAND.id,wish_mode:BAND.wish_mode},exported_at:now(),songs:raw.songs,performances:raw.performances,items:raw.items,wishlist:raw.wishlist};
+  return {format:'setroom-web',version:4,band:{id:BAND.id,wish_mode:BAND.wish_mode},exported_at:now(),songs:raw.songs,performances:raw.performances,items:raw.items,wishlist:raw.wishlist,schedule:raw.schedule || []};
 }
 function identifier(value) {
   if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(value)) throw new AppError('备份中的记录标识无效');
@@ -164,21 +177,28 @@ export function validateBackup(data, band = BAND) {
     wishlist = data.wishlist.map(w=>({...wishFields(converted(w)),...metadata(w)}));
     if (new Set(wishlist.map(w=>w.id)).size !== wishlist.length) throw new AppError('备份中存在重复的愿望标识');
   }
-  return {songs,performances,items,wishlist};
+  let schedule = null; // Older backups predate schedule entries; restoring them keeps existing schedule.
+  if (data.schedule != null) {
+    if (!Array.isArray(data.schedule)) throw new AppError('备份中的日程格式无效');
+    schedule = data.schedule.map(row => ({...scheduleFields(row), ...metadata(row)}));
+    if (new Set(schedule.map(row => row.id)).size !== schedule.length) throw new AppError('备份中存在重复的日程标识');
+  }
+  return {songs,performances,items,wishlist,schedule};
 }
 export class Store {
   constructor(db) { this.db = db; }
   statement(sql, ...args) { return this.db.prepare(sql).bind(...args); }
   async read() {
-    const [meta,songs,events,items,wishlist] = await this.db.batch([
+    const [meta,songs,events,items,wishlist,schedule] = await this.db.batch([
       this.statement('SELECT * FROM app_meta WHERE id=1'),
       this.statement('SELECT * FROM songs ORDER BY created_at DESC,id'),
       this.statement('SELECT * FROM performances ORDER BY date,created_at,id'),
       this.statement('SELECT * FROM setlist_items ORDER BY position,id'),
       this.statement('SELECT * FROM wishlist ORDER BY created_at DESC,id'),
+      this.statement('SELECT * FROM schedule ORDER BY date,time,created_at,id'),
     ]);
     if (!meta.results[0]) throw new AppError('数据库尚未初始化',503);
-    return {band:BAND,meta:decode(meta.results[0]),songs:songs.results.map(decode),performances:events.results.map(decode),items:items.results.map(decode),wishlist:wishlist.results.map(decode)};
+    return {band:BAND,meta:decode(meta.results[0]),songs:songs.results.map(decode),performances:events.results.map(decode),items:items.results.map(decode),wishlist:wishlist.results.map(decode),schedule:schedule.results.map(decode)};
   }
   check(raw,data) { if (data.generation !== raw.meta.generation) throw conflict(); }
   existing(raw,kind,id,data) {
@@ -254,10 +274,18 @@ export class Store {
     if (prepared.length) statements.push(this.insert('setlist_items',prepared));
     await this.write(raw,statements); return id;
   }
+  async saveSchedule(data,id) {
+    const fields = scheduleFields(data), raw = await this.read(); this.check(raw,data);
+    const old = id ? this.existing(raw,'schedule',id,data) : null;
+    id ||= uid(); const stamp = now();
+    const statement = old ? this.statement('UPDATE schedule SET date=?,time=?,title=?,kind=?,location=?,note=?,revision=revision+1,updated_at=? WHERE id=?',fields.date,fields.time,fields.title,fields.kind,fields.location,fields.note,stamp,id)
+      : this.insert('schedule',[{id,...fields,revision:1,created_at:stamp,updated_at:stamp}]);
+    await this.write(raw,[statement]); return id;
+  }
   async delete(kind,id,data) {
     const raw = await this.read(); this.check(raw,data); this.existing(raw,kind,id,data);
     if (kind === 'songs' && raw.items.some(i => i.song_id === id)) throw new AppError('这首曲目已被演出引用，请改为“取消”，以保留演出记录');
-    if (!['songs','performances','wishlist'].includes(kind)) throw new AppError('记录类型无效');
+    if (!['songs','performances','wishlist','schedule'].includes(kind)) throw new AppError('记录类型无效');
     await this.write(raw,[this.statement(`DELETE FROM ${kind} WHERE id=?`,id)]);
   }
   async restore(data,generation) {
@@ -267,6 +295,7 @@ export class Store {
       this.statement('DELETE FROM setlist_items'),this.statement('DELETE FROM performances'),this.statement('DELETE FROM songs'),
       this.insert('songs',imported.songs),this.insert('performances',imported.performances),this.insert('setlist_items',imported.items),
       ...(imported.wishlist === null ? [] : [this.statement('DELETE FROM wishlist'),this.insert('wishlist',imported.wishlist)]),
+      ...(imported.schedule === null ? [] : [this.statement('DELETE FROM schedule'),this.insert('schedule',imported.schedule)]),
     ],uid());
   }
 }

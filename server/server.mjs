@@ -160,11 +160,12 @@ export function createRequestListener(env) {
       }
       const move = /^\/api\/wishlist\/([a-zA-Z0-9_-]+)\/move-to-songs$/.exec(pathname);
       if (move) return sendJson(res, 200, {id: await store.moveWishToSongs(move[1], data)}, cors);
-      const match = /^\/api\/(songs|performances|wishlist)(?:\/([a-zA-Z0-9_-]+)(\/delete)?)?$/.exec(pathname);
+      const match = /^\/api\/(songs|performances|wishlist|schedule)(?:\/([a-zA-Z0-9_-]+)(\/delete)?)?$/.exec(pathname);
       if (match) {
         const [, kind, id, deletion] = match;
         if (deletion) { await store.delete(kind, id, data); return sendJson(res, 200, {ok: true}, cors); }
-        return sendJson(res, 200, {id: kind === 'wishlist' ? await store.saveWish(data, id) : kind === 'songs' ? await store.saveSong(data, id) : await store.savePerformance(data, id)}, cors);
+        const savedId = kind === 'wishlist' ? await store.saveWish(data, id) : kind === 'songs' ? await store.saveSong(data, id) : kind === 'schedule' ? await store.saveSchedule(data, id) : await store.savePerformance(data, id);
+        return sendJson(res, 200, {id: savedId}, cors);
       }
       throw new AppError('操作不存在', 404);
     } catch (error) {

@@ -200,3 +200,28 @@ test('remember-me issues a 60-day token that slides on /api/refresh; short token
   t.after(b.close);
   assert.equal((await call(b.base, '/api/refresh', {token: oldRemember.token, data: {}})).status, 401);
 });
+
+test('schedule endpoints validate input, keep revisions and require auth', async t => {
+  const {base, close} = await startEnv();
+  t.after(close);
+  const token = await signIn(base);
+  const {generation} = await (await call(base, '/api/state', {token})).json();
+  assert.equal((await call(base, '/api/schedule', {data: {title: '未登录', date: '2027-02-01', generation}})).status, 401);
+  const created = await call(base, '/api/schedule', {token, data: {title: '周五排练', date: '2027-02-05', time: '19:30', kind: '排练', location: '排练室', note: '带新谱', generation}});
+  assert.equal(created.status, 200);
+  const {id} = await created.json();
+  let state = await (await call(base, '/api/state', {token})).json();
+  assert.equal(state.schedule.length, 1);
+  assert.equal(state.schedule[0].time, '19:30');
+  const bad = await call(base, '/api/schedule', {token, data: {title: 'bad', date: '2027-02-05', time: '9:5', generation}});
+  assert.equal(bad.status, 400);
+  const updated = await call(base, '/api/schedule/' + id, {token, data: {title: '周五排练改', date: '2027-02-06', time: '19:00', kind: '其他', location: '', note: '', generation, revision: 1}});
+  assert.equal(updated.status, 200);
+  const stale = await call(base, '/api/schedule/' + id, {token, data: {title: '旧窗口', date: '2027-02-06', generation, revision: 1}});
+  assert.equal(stale.status, 409);
+  state = await (await call(base, '/api/state', {token})).json();
+  assert.equal(state.schedule[0].title, '周五排练改');
+  assert.equal((await call(base, '/api/schedule/' + id + '/delete', {token, data: {generation: state.generation, revision: 2}})).status, 200);
+  state = await (await call(base, '/api/state', {token})).json();
+  assert.equal(state.schedule.length, 0);
+});
