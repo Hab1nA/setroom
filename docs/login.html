@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>登录 · SETROOM 霓虹折叠</title>
+  <meta name="description" content="霓虹折叠 FoldingSpalinen 内部曲库登录。">
+  <meta name="theme-color" content="#07080B">
+  <link rel="icon" type="image/png" href="./assets/favicon-dark.png" media="(prefers-color-scheme: dark)">
+  <link rel="icon" type="image/png" href="./assets/favicon-light.png" media="(prefers-color-scheme: light)">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./config.js"></script>
+  <script src="./login.js" defer></script>
+</head>
+<body class="login-page">
+  <main class="login-card">
+    <a class="login-brand" href="./index.html" aria-label="霓虹折叠 Folding Spalinen">
+      <img src="./assets/logo-light-sm.webp" alt="霓虹折叠 Folding Spalinen">
+    </a>
+    <p class="eyebrow">FOLDING SPALINEN ／ INTERNAL SETROOM</p>
+    <h1 id="login-title">霓虹折叠 · SETROOM</h1>
+    <p class="subtext" id="login-description">内部曲库、演出歌单与历史记录。仅限乐队成员使用。</p>
+    <form id="login-form">
+      <label class="field">访问 Key<input name="password" type="password" autocomplete="current-password" required autofocus></label>
+      <p id="login-error" class="form-error" role="alert"></p>
+      <button class="button primary" type="submit">进入工作间</button>
+    </form>
+    <p class="muted tiny" id="login-note">乐队成员共用访问 Key，登录有效期 12 小时。</p>
+    <div class="portal-links"><a href="https://genshin.localhost.cc/" target="_blank" rel="noopener noreferrer">霓虹折叠官网 ↗</a></div>
+  </main>
+</body>
+</html>

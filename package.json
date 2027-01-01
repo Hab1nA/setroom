@@ -1,0 +1,13 @@
+{
+  "name": "setroom-fsp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "霓虹折叠 FoldingSpalinen internal setroom (single-band fork of Mashiro-Ethereal/setroom)",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/server.mjs",
+    "import": "node --disable-warning=ExperimentalWarning server/import-backup.mjs",
+    "test": "node --test \"tests/*.test.js\" \"tests/*.test.cjs\"",
+    "check": "node --check server/server.mjs && node --check server/store.js && node --check server/auth.js && node --check server/sqlite.js && node --check docs/app.js && node --check docs/login.js && node --check docs/excel.js"
+  }
+}

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SETROOM · 霓虹折叠 FOLDING SPALINEN</title>
+  <meta name="description" content="霓虹折叠 FoldingSpalinen 内部曲库与演出歌单工作间。">
+  <meta name="theme-color" content="#07080B">
+  <link rel="icon" type="image/png" href="./assets/favicon-dark.png" media="(prefers-color-scheme: dark)">
+  <link rel="icon" type="image/png" href="./assets/favicon-light.png" media="(prefers-color-scheme: light)">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./config.js"></script>
+  <script src="./app.js" defer></script>
+</head>
+<body class="role-admin">
+  <aside class="sidebar">
+    <a class="brand" href="#upcoming">
+      <span class="brand-mark"><img src="./assets/logo-light-sm.webp" alt=""></span>
+      <span class="brand-name">SETROOM<small>霓虹折叠 FOLDING SPALINEN</small></span>
+    </a>
+    <div class="nav-caption">BAND WORKSPACE ／ 乐队工作间</div>
+    <nav aria-label="主导航">
+      <button data-view="upcoming"><span class="nav-symbol">▦</span>未来演出<span id="upcoming-count" class="nav-count">0</span></button>
+      <button data-view="songs"><span class="nav-symbol">♫</span>曲库<span id="songs-count" class="nav-count">0</span></button>
+      <button data-view="wishlist"><span class="nav-symbol">♡</span>愿望单<span id="wishlist-count" class="nav-count">0</span></button>
+      <button data-view="history"><span class="nav-symbol">◷</span>历史记录<span id="history-count" class="nav-count">0</span></button>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="local-label"><span class="status-dot"></span>内部曲库 · 仅本队可见</div>
+      <p>每一次排练，为下一次登台。</p>
+      <a class="side-action" href="https://genshin.localhost.cc/" target="_blank" rel="noopener noreferrer">霓虹折叠官网 <span>↗</span></a>
+      <button class="side-action" id="backup-open">备份与恢复 <span>↗</span></button>
+      <button class="side-action" id="quit">退出登录 <span>⏻</span></button>
+    </div>
+  </aside>
+  <main id="main">
+    <div class="topbar"><span id="breadcrumb">工作空间 / 未来演出</span><span id="connection"><span class="status-dot"></span>已连接曲库</span></div>
+    <div id="content"><div class="loading">正在打开你的音乐工作间…</div></div>
+  </main>
+  <dialog id="editor" aria-labelledby="editor-title"><div id="editor-content"></div></dialog>
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+    <form method="dialog" class="confirm-content">
+      <h2 id="confirm-title"></h2><p id="confirm-text"></p>
+      <div class="dialog-actions"><button value="cancel" class="button">返回</button><button value="ok" id="confirm-ok" class="button primary">确认</button></div>
+    </form>
+  </dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
