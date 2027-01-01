@@ -7,6 +7,7 @@ const API_BASE = String((window.SETROOM_CONFIG || {}).apiBase || '').replace(/\/
 const TOKEN_KEY = 'setroom_token';
 const getToken = () => { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; } };
 const setToken = value => { try { value ? localStorage.setItem(TOKEN_KEY, value) : localStorage.removeItem(TOKEN_KEY); } catch {} };
+let lastTokenRefresh = 0;
 const readonly = false;
 const editor = $('#editor');
 let state = {songs: [], performances: [], wishlist: [], members: [], generation: ''};
@@ -98,6 +99,25 @@ function run(task) { return Promise.resolve().then(task).catch(e => toast(e.mess
 async function refresh() {
   state = await request('/api/state');
   render();
+}
+
+// Auto-login sliding renewal: swap the stored signed credential for a fresh
+// one (same remember flag) so an active device never needs to re-enter the Key.
+async function refreshToken() {
+  if (!getToken()) return;
+  let response;
+  try {
+    response = await fetch(API_BASE + '/api/refresh', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-App-Token': 'setroom-web', 'Authorization': `Bearer ${getToken()}`}, body: '{}'});
+  } catch { return; }
+  if (response.status === 401) {
+    setToken('');
+    location.replace('./login.html');
+    throw new Error('登录已过期，请重新登录。');
+  }
+  if (!response.ok) return;
+  const result = await response.json().catch(() => null);
+  if (result && result.token) setToken(result.token);
+  lastTokenRefresh = Date.now();
 }
 
 function confirmAction(title, message, label = '确认', danger = false) {
@@ -478,7 +498,11 @@ $('#quit').addEventListener('click',()=>run(async()=>{
 }));
 window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
 window.addEventListener('hashchange',()=>{if(!detailId&&!stopped){view=['songs','history','wishlist'].includes(location.hash.slice(1))?location.hash.slice(1):'upcoming';render();}});
-window.addEventListener('focus',()=>{if(!editor.open&&!stopped)run(refresh);});
+window.addEventListener('focus',()=>{
+  if(editor.open||stopped)return;
+  if(Date.now()-lastTokenRefresh > 60*60*1000)run(()=>refreshToken().then(refresh));
+  else run(refresh);
+});
 if (!getToken()) location.replace('./login.html');
-else refresh().catch(e=>{ $('#content').innerHTML=emptyState('暂时无法连接',E(e.message),'<a class="button" href="./login.html">重新登录</a><button class="button" data-action="retry">重试连接</button>'); toast(e.message,true); });
+else refreshToken().then(refresh).catch(e=>{ $('#content').innerHTML=emptyState('暂时无法连接',E(e.message),'<a class="button" href="./login.html">重新登录</a><button class="button" data-action="retry">重试连接</button>'); toast(e.message,true); });
 document.addEventListener('click',e=>{if(e.target.closest('[data-action="retry"]'))run(refresh);});

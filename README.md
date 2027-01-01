@@ -58,3 +58,7 @@ node scripts/build-live.mjs --api https://violet.tail4acde8.ts.net:10000/setroom
 
 官网运行时还会在加载 / 回到页面 / 每 60 秒读取公开接口；接口不可达时保留烘焙快照。
 `assets/live-meta.json` 按日期保存官网的展示标题、副标题与相关链接（公开信息），不属于 setroom 数据。
+
+## 自动登录
+
+登录页勾选「记住此设备」后，服务端签发 60 天有效期的 HMAC 签名凭证（`remember` token，存于浏览器 localStorage）；每次打开页面或超过 1 小时回到页面时调用 `POST /api/refresh` 换成新的同类型凭证（滑动续期），只要 60 天内打开过就不需要重新输入访问 Key。取消勾选时凭证有效期仍为 12 小时（活跃使用也会自动续期）。浏览器不保存访问 Key 本身；退出登录会清除浏览器中的凭证；更换 `BAND_KEY` 会让所有旧凭证（含 remember）立即失效。

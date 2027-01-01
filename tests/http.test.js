@@ -158,3 +158,45 @@ test('public live endpoint returns only public performance and setlist fields an
   }
   assert.equal((await fetch(base + '/api/health')).status, 200);
 });
+
+test('remember-me issues a 60-day token that slides on /api/refresh; short tokens stay short', async t => {
+  const {base, close} = await startEnv();
+  t.after(close);
+  const decode = token => JSON.parse(Buffer.from(token.split('.')[0].replaceAll('-', '+').replaceAll('_', '/'), 'base64').toString('utf8'));
+  const short = await (await call(base, '/api/login', {data: {password: secrets.BAND_KEY}})).json();
+  assert.equal(short.remember, false);
+  assert.equal(short.expiresIn, 12 * 3600);
+  const remember = await (await call(base, '/api/login', {data: {password: secrets.BAND_KEY, remember: true}})).json();
+  assert.equal(remember.remember, true);
+  assert.equal(remember.expiresIn, 60 * 24 * 3600);
+  const now = Math.floor(Date.now() / 1000);
+  const payload = decode(remember.token);
+  assert.equal(payload.remember, true);
+  assert.ok(payload.expires - now > 59 * 24 * 3600 && payload.expires - now <= 60 * 24 * 3600);
+  assert.equal((await call(base, '/api/state', {token: remember.token})).status, 200);
+
+  const refreshedRes = await call(base, '/api/refresh', {token: remember.token, data: {}});
+  assert.equal(refreshedRes.status, 200);
+  const refreshed = await refreshedRes.json();
+  assert.equal(refreshed.remember, true);
+  assert.equal(refreshed.expiresIn, 60 * 24 * 3600);
+  assert.notEqual(refreshed.token, remember.token);
+  assert.equal((await call(base, '/api/state', {token: refreshed.token})).status, 200);
+
+  const shortRefresh = await (await call(base, '/api/refresh', {token: short.token, data: {}})).json();
+  assert.equal(shortRefresh.remember, false);
+  assert.equal(shortRefresh.expiresIn, 12 * 3600);
+
+  assert.equal((await call(base, '/api/refresh', {data: {}})).status, 401);
+  assert.equal((await call(base, '/api/refresh', {token: remember.token + 'x', data: {}})).status, 401);
+  assert.equal((await call(base, '/api/logout', {token: remember.token, data: {}})).status, 200);
+
+  // rotating BAND_KEY invalidates remember tokens too
+  const db = database();
+  const a = await startEnv({DB: db});
+  const oldRemember = await (await call(a.base, '/api/login', {data: {password: secrets.BAND_KEY, remember: true}})).json();
+  await a.close();
+  const b = await startEnv({DB: db, BAND_KEY: 'rotated-band-key-26'});
+  t.after(b.close);
+  assert.equal((await call(b.base, '/api/refresh', {token: oldRemember.token, data: {}})).status, 401);
+});

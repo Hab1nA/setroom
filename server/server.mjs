@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { openDatabase, migrate } from './sqlite.js';
 import { AppError, Store, stateOf, backupOf, object, publicLiveOf } from './store.js';
-import { requireConfigured, login, session, digest } from './auth.js';
+import { requireConfigured, login, session, refreshSession, digest } from './auth.js';
 
 const APP_TOKEN = 'setroom-web';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -120,10 +120,11 @@ export function createRequestListener(env) {
       }
       const user = await session({headers: new Headers(req.headers)}, env);
       if (!user) throw new AppError('登录已过期，请重新登录。', 401);
-      if (req.method === 'POST' && pathname === '/api/logout') return sendJson(res, 200, {ok: true}, cors);
       if (req.method === 'GET' && pathname === '/api/state') return sendJson(res, 200, stateOf(await store.read()), cors);
       if (req.method !== 'POST') throw new AppError('页面不存在', 404);
       const data = await bodyJson(req);
+      if (pathname === '/api/logout') return sendJson(res, 200, {ok: true}, cors);
+      if (pathname === '/api/refresh') return sendJson(res, 200, {ok: true, ...(await refreshSession(env, user))}, cors);
       if (pathname === '/api/backup') {
         const payload = backupOf(await store.read());
         return sendJson(res, 200, payload, {...cors, 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent('乐队曲库备份_' + payload.exported_at.slice(0,10) + '.json')}`});

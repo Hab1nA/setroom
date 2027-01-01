@@ -22,10 +22,11 @@
     <p class="subtext" id="login-description">内部曲库、演出歌单与历史记录。仅限乐队成员使用。</p>
     <form id="login-form">
       <label class="field">访问 Key<input name="password" type="password" autocomplete="current-password" required autofocus></label>
+      <label class="check remember"><input type="checkbox" name="remember" checked>记住此设备（60 天内自动登录）</label>
       <p id="login-error" class="form-error" role="alert"></p>
       <button class="button primary" type="submit">进入工作间</button>
     </form>
-    <p class="muted tiny" id="login-note">乐队成员共用访问 Key，登录有效期 12 小时。</p>
+    <p class="muted tiny" id="login-note">乐队成员共用访问 Key；浏览器只保存签名登录凭证，不保存访问 Key 本身。</p>
     <div class="portal-links"><a href="https://genshin.localhost.cc/" target="_blank" rel="noopener noreferrer">霓虹折叠官网 ↗</a></div>
   </main>
 </body>

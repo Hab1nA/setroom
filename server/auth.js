@@ -2,7 +2,9 @@
 // (Upstream used a __Host cookie; the static frontend is on another origin,
 // so the signed session token travels as a Bearer token instead.)
 import { AppError } from './store.js';
-const encoder = new TextEncoder(), lifetime = 12 * 60 * 60;
+const encoder = new TextEncoder();
+export const SESSION_LIFETIME = 12 * 60 * 60;
+export const REMEMBER_LIFETIME = 60 * 24 * 60 * 60;
 const configured = secret => typeof secret === 'string' && secret.length > 0;
 const base64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
 const unbase64 = value => Uint8Array.from(atob(value.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0));
@@ -17,13 +19,23 @@ async function sameSecret(a,b) {
   return crypto.subtle.verify('HMAC',await key(b),mac,encoder.encode('setroom-login'));
 }
 const sessionSecret = env => `${env.AUTH_SECRET}:${env.BAND_KEY}`;
+async function issueToken(env, remember) {
+  const lifetime = remember ? REMEMBER_LIFETIME : SESSION_LIFETIME;
+  const payload=base64(encoder.encode(JSON.stringify({role:'band',remember:!!remember,expires:Math.floor(Date.now()/1000)+lifetime,nonce:crypto.randomUUID()})));
+  const mac=base64(await crypto.subtle.sign('HMAC',await key(sessionSecret(env)),encoder.encode(`setroom-v2:${payload}`)));
+  return {token:`${payload}.${mac}`,expiresIn:lifetime,remember:!!remember};
+}
 export async function login(env,data) {
   requireConfigured(env);
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new AppError('请求格式无效');
   if (!await sameSecret(env.BAND_KEY,data.password)) throw new AppError('访问 Key 不正确',401);
-  const payload=base64(encoder.encode(JSON.stringify({role:'band',expires:Math.floor(Date.now()/1000)+lifetime,nonce:crypto.randomUUID()})));
-  const mac=base64(await crypto.subtle.sign('HMAC',await key(sessionSecret(env)),encoder.encode(`setroom-v2:${payload}`)));
-  return {token:`${payload}.${mac}`,expiresIn:lifetime};
+  return issueToken(env, data.remember === true);
+}
+// Sliding renewal: a valid token (short-lived or remember-me) can be swapped
+// for a fresh token with the same remember flag, extending its expiry.
+export async function refreshSession(env, user) {
+  requireConfigured(env);
+  return issueToken(env, user?.remember === true);
 }
 export async function session(request,env) {
   const header=request.headers.get('Authorization') || '';
@@ -37,6 +49,6 @@ export async function session(request,env) {
     const data=JSON.parse(new TextDecoder().decode(unbase64(payload)));
     if (!Number.isSafeInteger(data.expires) || data.expires<=Date.now()/1000 || data.role!=='band') return null;
     const valid=await crypto.subtle.verify('HMAC',await key(sessionSecret(env)),unbase64(mac),encoder.encode(`setroom-v2:${payload}`));
-    return valid?{role:'band'}:null;
+    return valid?{role:'band',remember:data.remember===true,expires:data.expires}:null;
   } catch { return null; }
 }

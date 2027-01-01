@@ -7,7 +7,8 @@ loginForm.addEventListener('submit',async event=>{
   const button=event.target.querySelector('button'),error=document.querySelector('#login-error');
   button.disabled=true;error.textContent='';
   try {
-    const response=await fetch(API_BASE+'/api/login',{method:'POST',headers:{'Content-Type':'application/json','X-App-Token':'setroom-web'},body:JSON.stringify({password:event.target.elements.password.value})});
+    const remember=!!(event.target.elements.remember && event.target.elements.remember.checked);
+    const response=await fetch(API_BASE+'/api/login',{method:'POST',headers:{'Content-Type':'application/json','X-App-Token':'setroom-web'},body:JSON.stringify({password:event.target.elements.password.value,remember})});
     const result=await response.json();
     if(!response.ok)throw new Error(result.error || '登录未完成');
     localStorage.setItem(TOKEN_KEY,result.token);
