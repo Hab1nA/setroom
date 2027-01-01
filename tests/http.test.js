@@ -115,6 +115,7 @@ test('band CRUD, Excel exports, backup and restore work over HTTP', async t => {
 
   const backupRes = await call(base, '/api/backup', {token, data: {}});
   assert.match(backupRes.headers.get('Content-Disposition'), /\.json/);
+  assert.match(backupRes.headers.get('Access-Control-Expose-Headers') || '', /Content-Disposition/);
   const backup = await backupRes.json();
   assert.equal(backup.format, 'setroom-web');
   assert.equal(backup.songs.length, 1);

@@ -75,3 +75,15 @@ test('schedule entries do not leak into the public live projection', async () =>
   assert.equal(publicLiveOf(raw).performances.length, 0);
   assert.equal(typeof songId, 'string');
 });
+
+test('dates are limited to the supported 1900-2100 calendar range', async () => {
+  const store = new Store(database()), generation = (await store.read()).meta.generation;
+  for (const date of ['1899-12-31', '2101-01-01', '0001-01-01', '9999-12-31']) {
+    await assert.rejects(store.saveSchedule({title:'越界', date, generation}), e => e.status === 400, date);
+    await assert.rejects(store.savePerformance({name:'越界', date, organizer:'', venue:'', languages:['仅日语'], status:'计划中', items:[], generation}), e => e.status === 400, date);
+  }
+  const id = await store.saveSchedule({title:'边界', date:'1900-01-01', generation});
+  assert.equal((await store.read()).schedule.find(x => x.id === id).date, '1900-01-01');
+  const max = await store.saveSchedule({title:'边界', date:'2100-12-31', generation});
+  assert.equal((await store.read()).schedule.find(x => x.id === max).date, '2100-12-31');
+});
