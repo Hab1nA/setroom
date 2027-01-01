@@ -340,3 +340,27 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--focus);outline-o
   .table-wrap .detail-note{max-width:none;text-align:right;}
   .table-wrap .tiny{white-space:normal;}
 }
+
+/* ---------- final UI review fixes ---------- */
+.files-tools{flex:0 0 auto;flex-wrap:nowrap;}
+.files-tools .search{flex:0 0 260px;width:260px;min-width:200px;max-width:320px;}
+.file-thumb.kind-image .file-ext-badge{position:absolute;top:6px;right:6px;z-index:1;font-size:10px;line-height:1;padding:2px 4px;opacity:.92;background:rgba(251,250,244,.9);}
+.chip-title{text-wrap:balance;}
+#file-dialog-content.is-pdf{height:92vh;}
+#file-dialog-content.is-pdf .file-dialog-body{align-items:stretch;overflow:hidden;}
+#file-dialog-content.is-pdf .file-preview-pdf{height:100%;min-height:0;}
+@media(max-width:760px){
+  nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));flex-wrap:initial;}
+  nav button{min-width:0;padding:10px 7px;}
+  .files-tools{flex:1 1 100%;width:100%;flex-wrap:wrap;justify-content:flex-start;}
+  .files-tools .search{flex:1 1 100%;max-width:none;min-width:0;width:auto;}
+  .file-crumb{display:inline-flex;align-items:center;min-height:44px;}
+  .back-button{display:inline-flex;align-items:center;min-height:44px;}
+  .button.small,.icon-button,.side-action,.check,.login-card .remember{min-height:44px;}
+  .check,.login-card .remember{align-items:center;}
+  .side-action{align-items:center;}
+  .search input{min-height:44px;}
+  .table-wrap td,.table-wrap td *{overflow-wrap:anywhere;word-break:break-word;min-width:0;}
+  .table-wrap tr{overflow:hidden;}
+  #file-dialog-content.is-pdf{height:92vh;}
+}

@@ -149,8 +149,8 @@ function shellHeader(title, english, subtitle, buttons) {
   return `<div class="page-heading"><div><p class="eyebrow">${english}</p><h1>${title}</h1><p class="subtext">${subtitle}</p></div><div class="actions">${buttons}</div></div>`;
 }
 
-function emptyState(title, description, action = '') {
-  return `<div class="empty"><div class="empty-icon">♫</div><h2>${title}</h2><p>${description}</p>${action}</div>`;
+function emptyState(title, description, action = '', icon = '♫') {
+  return `<div class="empty"><div class="empty-icon">${icon}</div><h2>${title}</h2><p>${description}</p>${action}</div>`;
 }
 
 function visibleSongs() {
@@ -190,7 +190,7 @@ function renderSongSort(focusSelector) {
 
 function songTable(songs) {
   if (!songs.length) return emptyState(state.songs.length ? '没有符合条件的曲目' : '把第一首歌放进曲库', state.songs.length ? '试试其他名称、语言或状态。' : '从演过的歌，到准备中的大饼，都在这里慢慢积累。', state.songs.length ? '<button class="button" data-action="reset-filters">清除筛选</button>' : '<button class="button primary" data-action="new-song">＋ 新增曲目</button>');
-  return `<div class="table-wrap"><table><thead><tr>${songSortHeader('name','曲目名称')}${songSortHeader('version','版本')}<th>语言</th><th>状态</th>${experienceSortHeader()}<th></th></tr></thead><tbody>${songs.map(s => `<tr><td data-label="曲目名称"><button class="song-title" data-action="edit-song" data-id="${s.id}">${E(s.name)}</button></td><td class="muted" data-label="版本">${E(s.version)}</td><td data-label="语言">${tags(s.languages)}</td><td data-label="状态">${badge(s.status)}</td><td class="muted" data-label="演出经历">${s.played_count ? `${s.played_count} 场 <span class="tiny">· 最近 ${E(s.last_played)}</span>` : '<span class="tiny">尚未演出</span>'}</td><td data-label=""><div class="row-actions"><button class="icon-button" data-action="edit-song" data-id="${s.id}">编辑</button></div></td></tr>`).join('')}</tbody></table></div><div class="table-footer"><span>显示 ${songs.length} / ${state.songs.length} 首曲目</span><span>同一首歌，不同版本分别管理</span></div>`;
+  return `<div class="table-wrap"><table><thead><tr>${songSortHeader('name','曲目名称')}${songSortHeader('version','版本')}<th>语言</th><th>状态</th>${experienceSortHeader()}<th></th></tr></thead><tbody>${songs.map(s => `<tr><td data-label="曲目名称"><button class="song-title" data-action="edit-song" data-id="${s.id}">${E(s.name)}</button></td><td class="muted" data-label="版本">${E(s.version)}</td><td data-label="语言">${tags(s.languages)}</td><td data-label="状态">${badge(s.status)}</td><td class="muted" data-label="演出经历"><span>${s.played_count ? `${s.played_count} 场 <span class="tiny">· 最近 ${E(s.last_played)}</span>` : '<span class="tiny">尚未演出</span>'}</span></td><td data-label=""><div class="row-actions"><button class="icon-button" data-action="edit-song" data-id="${s.id}">编辑</button></div></td></tr>`).join('')}</tbody></table></div><div class="table-footer"><span>显示 ${songs.length} / ${state.songs.length} 首曲目</span><span>同一首歌，不同版本分别管理</span></div>`;
 }
 
 function renderSongs() {
@@ -438,7 +438,7 @@ function renderFiles() {
   const crumbs = fileCrumbsHTML();
   if (filesState.error) {
     return header + `<div class="files-panel"><div class="files-toolbar"><div class="file-crumbs" role="navigation" aria-label="文件夹路径">${crumbs}</div></div>` +
-      emptyState('无法读取资料', E(filesState.error), '<div class="actions" style="justify-content:center"><button class="button" type="button" data-action="files-open" data-path="">返回资料根目录</button><button class="button primary" type="button" data-action="files-refresh">重试</button></div>') + '</div>';
+      emptyState('无法读取资料', E(filesState.error), '<div class="actions"><button class="button" type="button" data-action="files-open" data-path="">返回资料根目录</button><button class="button primary" type="button" data-action="files-refresh">重试</button></div>', '◫') + '</div>';
   }
   if (!filesState.loaded) return header + '<div class="empty files-empty"><div class="empty-icon">◫</div><h2>正在读取资料…</h2><p>从 violet NAS 获取文件列表</p></div>';
   const entries = filesFiltered();
@@ -465,7 +465,7 @@ function openFilePreview(entry) {
   }
   else if (entry.kind === 'video') body = `<div class="file-preview-media"><video controls preload="metadata" src="${E(rawUrl)}"></video></div>`;
   else if (entry.kind === 'audio') body = `<div class="file-preview-audio-wrap"><audio controls preload="metadata" src="${E(rawUrl)}"></audio></div>`;
-  else if (entry.kind === 'pdf') body = `<iframe class="file-preview-pdf" src="${E(rawUrl)}" title="${E(entry.name)}"></iframe>`;
+  else if (entry.kind === 'pdf') body = `<iframe class="file-preview-pdf" src="${E(rawUrl)}#view=FitH&zoom=page-width&navpanes=0" title="${E(entry.name)}"></iframe>`;
   else if (entry.kind === 'text') {
     body = '<pre class="file-preview-text" id="file-preview-text">正在读取文本…</pre>';
     const controller = new AbortController();
@@ -498,7 +498,9 @@ function openFilePreview(entry) {
   } else {
     body = `<div class="file-preview-unsupported"><span class="file-ext-badge kind-${E(entry.kind)}">${E((entry.ext || 'FILE').toUpperCase())}</span><p>${E(kindLabel)}暂不支持在线预览，请下载后查看。</p></div>`;
   }
-  $('#file-dialog-content').innerHTML = `<div class="file-dialog-head"><div><p class="eyebrow">${E(kindLabel)}</p><h2 id="file-dialog-title">${E(entry.name)}</h2><p class="file-dialog-meta">${E(fmtSize(entry.size))} · ${E(fmtMtime(entry.mtime))}</p></div><button type="button" class="icon-button file-dialog-close" data-action="close-file" aria-label="关闭预览">✕</button></div><div class="file-dialog-body">${body}</div><div class="file-dialog-foot"><span class="muted tiny">只读资料 · 来自 violet NAS</span><button type="button" class="button primary" data-action="files-download" data-path="${E(entry.path)}">下载文件</button></div>`;
+  const dialogBox = $('#file-dialog-content');
+  dialogBox.className = entry.kind === 'pdf' ? 'is-pdf' : '';
+  dialogBox.innerHTML = `<div class="file-dialog-head"><div><p class="eyebrow">${E(kindLabel)}</p><h2 id="file-dialog-title">${E(entry.name)}</h2><p class="file-dialog-meta">${E(fmtSize(entry.size))} · ${E(fmtMtime(entry.mtime))}</p></div><button type="button" class="icon-button file-dialog-close" data-action="close-file" aria-label="关闭预览">✕</button></div><div class="file-dialog-body">${body}</div><div class="file-dialog-foot"><span class="muted tiny">只读资料 · 来自 violet NAS</span><button type="button" class="button primary" data-action="files-download" data-path="${E(entry.path)}">下载文件</button></div>`;
   if (!dlg.open) dlg.showModal();
 }
 
@@ -818,7 +820,7 @@ if (fileDialog) {
   fileDialog.addEventListener('click', event => { if (event.target === fileDialog) fileDialog.close(); });
   fileDialog.addEventListener('close', () => {
     previewSeq++; if (previewController) { try { previewController.abort(); } catch {} previewController = null; }
-    const box = $('#file-dialog-content'); if (box) box.innerHTML = '';
+    const box = $('#file-dialog-content'); if (box) { box.innerHTML = ''; box.className = ''; }
   });
 }
 document.addEventListener('error', event => {
