@@ -145,8 +145,8 @@ async function closeEditor(force = false) {
   return true;
 }
 
-function shellHeader(title, english, subtitle, buttons) {
-  return `<div class="page-heading"><div><p class="eyebrow">${english}</p><h1>${title}</h1><p class="subtext">${subtitle}</p></div><div class="actions">${buttons}</div></div>`;
+function shellHeader(title, _english, subtitle, buttons) {
+  return `<div class="page-heading"><div><h1>${title}</h1>${subtitle ? `<p class="subtext">${subtitle}</p>` : ''}</div><div class="actions">${buttons}</div></div>`;
 }
 
 function emptyState(title, description, action = '', icon = '♫') {
@@ -189,14 +189,14 @@ function renderSongSort(focusSelector) {
 }
 
 function songTable(songs) {
-  if (!songs.length) return emptyState(state.songs.length ? '没有符合条件的曲目' : '把第一首歌放进曲库', state.songs.length ? '试试其他名称、语言或状态。' : '从演过的歌，到准备中的大饼，都在这里慢慢积累。', state.songs.length ? '<button class="button" data-action="reset-filters">清除筛选</button>' : '<button class="button primary" data-action="new-song">＋ 新增曲目</button>');
+  if (!songs.length) return emptyState(state.songs.length ? '没有符合条件的曲目' : '曲库为空', state.songs.length ? '试试其他名称、语言或状态。' : '点击“新增曲目”添加曲目。', state.songs.length ? '<button class="button" data-action="reset-filters">清除筛选</button>' : '<button class="button primary" data-action="new-song">＋ 新增曲目</button>');
   return `<div class="table-wrap"><table><thead><tr>${songSortHeader('name','曲目名称')}${songSortHeader('version','版本')}<th>语言</th><th>状态</th>${experienceSortHeader()}<th></th></tr></thead><tbody>${songs.map(s => `<tr><td data-label="曲目名称"><button class="song-title" data-action="edit-song" data-id="${s.id}">${E(s.name)}</button></td><td class="muted" data-label="版本">${E(s.version)}</td><td data-label="语言">${tags(s.languages)}</td><td data-label="状态">${badge(s.status)}</td><td class="muted" data-label="演出经历"><span>${s.played_count ? `${s.played_count} 场 <span class="tiny">· 最近 ${E(s.last_played)}</span>` : '<span class="tiny">尚未演出</span>'}</span></td><td data-label=""><div class="row-actions"><button class="icon-button" data-action="edit-song" data-id="${s.id}">编辑</button></div></td></tr>`).join('')}</tbody></table></div><div class="table-footer"><span>显示 ${songs.length} / ${state.songs.length} 首曲目</span><span>同一首歌，不同版本分别管理</span></div>`;
 }
 
 function renderSongs() {
   const f = filters.songs;
   const langs = languageOptions;
-  return shellHeader('曲库', 'THE REPERTOIRE', '每一个版本，都有自己的舞台。', '<button class="button" data-action="export-all">导出全部 Excel</button><button class="button primary" data-action="new-song">＋ 新增曲目</button>') +
+  return shellHeader('曲库', '', '', '<button class="button" data-action="export-all">导出全部 Excel</button><button class="button primary" data-action="new-song">＋ 新增曲目</button>') +
     `<div class="filters"><div class="search"><input id="search" aria-label="搜索曲目" placeholder="搜索曲目名称、版本…" value="${E(f.q)}"></div><select data-filter="language" aria-label="筛选语言">${options(langs, f.language, '全部分类')}</select><select data-filter="status" aria-label="筛选状态">${options(['可演','大饼','取消'], f.status, '全部状态')}</select><label class="check"><input type="checkbox" data-filter="played" ${f.played?'checked':''}>只看已演过</label><button class="button small" data-action="export-filtered">导出筛选结果</button></div><div id="results">${songTable(visibleSongs())}</div>`;
 }
 
@@ -210,19 +210,19 @@ function visibleWishes() {
   return wishSort.key ? rows.sort((a,b)=>songCollator.compare(a[wishSort.key],b[wishSort.key])*(wishSort.direction==='asc'?1:-1) || songCollator.compare(a.name,b.name)) : rows;
 }
 function wishTable(rows) {
-  if(!rows.length)return emptyState(state.wishlist.length?'没有符合条件的愿望':'下一首想排什么？',state.wishlist.length?'试试其他名称或语言。':'把想排的歌放在这里，记下发起人和支持的伙伴。',state.wishlist.length?'<button class="button" data-action="reset-filters">清除筛选</button>':readonly?'':'<button class="button primary" data-action="new-wish">＋ 新增愿望</button>');
+  if(!rows.length)return emptyState(state.wishlist.length?'没有符合条件的愿望':'愿望单为空',state.wishlist.length?'试试其他名称或语言。':'点击“新增愿望”记录想排的歌。',state.wishlist.length?'<button class="button" data-action="reset-filters">清除筛选</button>':readonly?'':'<button class="button primary" data-action="new-wish">＋ 新增愿望</button>');
   return `<div class="table-wrap"><table><thead><tr>${songSortHeader('name','曲目名称',wishSort,'sort-wishes')}${songSortHeader('version','版本',wishSort,'sort-wishes')}<th>语言</th><th>发起人</th><th>我也想排</th>${readonly?'':'<th></th><th>加入曲库</th>'}</tr></thead><tbody>${rows.map(w=>`<tr><td data-label="曲目名称">${readonly?`<strong>${E(w.name)}</strong>`:`<button class="song-title" data-action="edit-wish" data-id="${w.id}">${E(w.name)}</button>`}</td><td class="muted" data-label="版本">${E(w.version)}</td><td data-label="语言">${tags(w.languages)}</td><td data-label="发起人">${tags([memberLabel(w.initiator)])}</td><td data-label="我也想排">${w.supporters.length?tags(supportLabels(w.supporters)):'<span class="muted">—</span>'}</td>${readonly?'':`<td data-label=""><button class="icon-button" data-action="edit-wish" data-id="${w.id}">编辑</button></td><td data-label="加入曲库"><button class="button small" data-action="move-wish" data-id="${w.id}">加入曲库</button></td>`}</tr>`).join('')}</tbody></table></div><div class="table-footer">显示 ${rows.length} / ${state.wishlist.length} 首愿望</div>`;
 }
 function renderWishes() {
   const f=filters.wishlist,langs=languageOptions;
-  return shellHeader('愿望单','ON OUR WISHLIST','想排的歌，和想一起排的伙伴。',`<button class="button" data-action="export-wishes">导出全部 Excel</button>${readonly?'':'<button class="button primary" data-action="new-wish">＋ 新增愿望</button>'}`)+`<div class="filters"><div class="search"><input id="search" aria-label="搜索愿望" placeholder="搜索曲目名称、版本…" value="${E(f.q)}"></div><select data-filter="language" aria-label="筛选语言">${options(langs,f.language,'全部分类')}</select><button class="button small" data-action="export-wishes-filtered">导出筛选结果</button></div><div id="results">${wishTable(visibleWishes())}</div>`;
+  return shellHeader('愿望单','','',`<button class="button" data-action="export-wishes">导出全部 Excel</button>${readonly?'':'<button class="button primary" data-action="new-wish">＋ 新增愿望</button>'}`)+`<div class="filters"><div class="search"><input id="search" aria-label="搜索愿望" placeholder="搜索曲目名称、版本…" value="${E(f.q)}"></div><select data-filter="language" aria-label="筛选语言">${options(langs,f.language,'全部分类')}</select><button class="button small" data-action="export-wishes-filtered">导出筛选结果</button></div><div id="results">${wishTable(visibleWishes())}</div>`;
 }
 function openWish(id) {
   if(readonly)return;
   const wish=id && wishById(id);
   draft=wish?structuredClone(wish):{name:'',version:'原版',languages:[],initiator:'',supporters:textWishes()?'':[]};
   draft.generation=state.generation;dialogKind='wish';dirty=false;editor.className='narrow';
-  $('#editor-content').innerHTML=`<form id="wish-form">${editorHeader(wish?'编辑愿望':'新增愿望',textWishes()?'发起人和“我也想排”自由填写，支持 emoji。':'发起人单选，“我也想排”可以选择多位成员。')}<div class="editor-body"><div class="form-error" role="alert"></div><div class="form-grid"><label class="field full">曲目名称<input name="name" required maxlength="200" value="${E(draft.name)}" autofocus></label><label class="field">版本<input name="version" maxlength="200" value="${E(draft.version)}"></label><label class="field">语言${languageSelect(draft.languages)}</label>${textWishes()?`<label class="field full">发起人<input name="initiator" required maxlength="200" value="${E(draft.initiator)}" placeholder="例如：🎸小明"></label><label class="field full">我也想排<textarea name="supporters" maxlength="1000" placeholder="例如：阿白、🥁小林">${E(draft.supporters)}</textarea></label>`:`<label class="field full">发起人<select name="initiator" required><option value="">请选择成员</option>${state.members.map(m=>`<option value="${m.id}" ${draft.initiator===m.id?'selected':''}>${E(m.label)}</option>`).join('')}</select></label><fieldset class="member-choices"><legend>我也想排</legend>${state.members.map(m=>`<label class="member-choice"><input type="checkbox" name="supporters" value="${m.id}" ${draft.supporters.includes(m.id)?'checked':''}>${E(m.label)}</label>`).join('')}</fieldset>`}</div></div><div class="editor-footer"><div>${wish?`<button type="button" class="button small danger" data-action="delete-wish" data-id="${wish.id}">删除愿望</button>`:''}</div><div class="actions"><button type="button" class="button" data-action="close-editor">取消</button><button type="submit" class="button primary">保存愿望</button></div></div></form>`;
+  $('#editor-content').innerHTML=`<form id="wish-form">${editorHeader(wish?'编辑愿望':'新增愿望','发起人和“我也想排”可自由填写。')}<div class="editor-body"><div class="form-error" role="alert"></div><div class="form-grid"><label class="field full">曲目名称<input name="name" required maxlength="200" value="${E(draft.name)}" autofocus></label><label class="field">版本<input name="version" maxlength="200" value="${E(draft.version)}"></label><label class="field">语言${languageSelect(draft.languages)}</label>${textWishes()?`<label class="field full">发起人<input name="initiator" required maxlength="200" value="${E(draft.initiator)}" placeholder="例如：🎸小明"></label><label class="field full">我也想排<textarea name="supporters" maxlength="1000" placeholder="例如：阿白、🥁小林">${E(draft.supporters)}</textarea></label>`:`<label class="field full">发起人<select name="initiator" required><option value="">请选择成员</option>${state.members.map(m=>`<option value="${m.id}" ${draft.initiator===m.id?'selected':''}>${E(m.label)}</option>`).join('')}</select></label><fieldset class="member-choices"><legend>我也想排</legend>${state.members.map(m=>`<label class="member-choice"><input type="checkbox" name="supporters" value="${m.id}" ${draft.supporters.includes(m.id)?'checked':''}>${E(m.label)}</label>`).join('')}</fieldset>`}</div></div><div class="editor-footer"><div>${wish?`<button type="button" class="button small danger" data-action="delete-wish" data-id="${wish.id}">删除愿望</button>`:''}</div><div class="actions"><button type="button" class="button" data-action="close-editor">取消</button><button type="submit" class="button primary">保存愿望</button></div></div></form>`;
   editor.showModal();
 }
 
@@ -238,7 +238,7 @@ function eventTable(events) {
   if (!events.length) {
     const f = filters[view];
     const filtered = f.q || f.language || f.year || f.cancelled;
-    return emptyState(filtered ? '没有符合条件的演出' : view === 'history' ? '把登台的日子留在这里' : '下一场演出，从这里开始', filtered ? '调整筛选条件后再看看。' : view === 'history' ? '完成演出后自动收录，也可以补录过去的演出。' : '填写演出信息，从曲库挑选歌单，为下一次登台做好准备。', filtered ? '<button class="button" data-action="reset-filters">清除筛选</button>' : `<button class="button primary" data-action="${view==='history'?'new-history':'new-event'}">＋ ${view==='history'?'补录历史演出':'新建演出'}</button>`);
+    return emptyState(filtered ? '没有符合条件的演出' : view === 'history' ? '还没有演出记录' : '还没有未来演出', filtered ? '调整筛选条件后再试。' : view === 'history' ? '完成演出后可在此归档，也可以补录过去的演出。' : '点击“新建演出”安排演出并编排歌单。', filtered ? '<button class="button" data-action="reset-filters">清除筛选</button>' : `<button class="button primary" data-action="${view==='history'?'new-history':'new-event'}">＋ ${view==='history'?'补录历史演出':'新建演出'}</button>`);
   }
   return `<div class="table-wrap"><table><thead><tr><th>演出日期</th><th>演出名字</th><th>地点 / 主办方</th><th>语言</th><th>歌单</th><th>状态</th><th></th></tr></thead><tbody>${events.map(e => `<tr><td class="nowrap" data-label="演出日期">${E(e.date)}</td><td data-label="演出名字"><button class="event-title" data-action="detail" data-id="${e.id}">${E(e.name)}</button></td><td data-label="地点 / 主办方"><div><div>${E(e.venue || '地点待定')}</div><div class="muted tiny">${E(e.organizer || '主办方待定')}</div></div></td><td data-label="语言">${tags(e.languages)}</td><td class="muted" data-label="歌单">${e.items.length} 首</td><td data-label="状态">${badge(displayStatus(e))}</td><td data-label=""><button class="icon-button" data-action="detail" data-id="${e.id}">查看 ↗</button></td></tr>`).join('')}</tbody></table></div><div class="table-footer"><span>共 ${events.length} 场演出</span>${view==='upcoming'?'<span>演出结束后，确认实际歌单即可归档</span>':''}</div>`;
 }
@@ -252,10 +252,10 @@ function renderEvents() {
   const relevant = state.performances.filter(e => history ? e.status === '已完成' : e.status !== '已完成');
   const langs = languageOptions;
   const years = [...new Set(relevant.map(e => e.date.slice(0,4)))].sort().reverse();
-  let content = shellHeader(history ? '历史记录' : '未来演出', history ? 'ON THE RECORD' : 'UP NEXT', history ? '走过的舞台，唱过的每一首。' : '安排下一次登台，让每首歌找到位置。', `<button class="button primary" data-action="${history?'new-history':'new-event'}">＋ ${history?'补录历史演出':'新建演出'}</button>`);
+  let content = shellHeader(history ? '历史记录' : '未来演出', '', '', `<button class="button primary" data-action="${history?'new-history':'new-event'}">＋ ${history?'补录历史演出':'新建演出'}</button>`);
   if (!history) {
     content += `<div class="stats"><div class="stat"><div><span class="stat-label">筹备中的演出</span><strong>${planned.length}</strong></div><span class="stat-symbol">▦</span></div><div class="stat"><div><span class="stat-label">可演曲目</span><strong>${state.songs.filter(s=>s.status==='可演').length}</strong></div><span class="stat-symbol">♫</span></div><div class="stat"><div><span class="stat-label">已完成演出</span><strong>${completed.length}</strong></div><span class="stat-symbol">◷</span></div></div>`;
-    if (next) content += `<div class="next-show"><div><p class="eyebrow">NEXT ON STAGE / 下一场</p><h2>${E(next.name)}</h2><p>${E(next.venue || '地点待定')}　·　${E(next.organizer || '主办方待定')}　·　${next.items.length} 首曲目</p></div><div class="next-date">${E(next.date.slice(5).replace('-',' / '))}<small>${E(next.date.slice(0,4))}</small></div><button class="button" data-action="detail" data-id="${next.id}">查看演出 ↗</button></div>`;
+    if (next) content += `<div class="next-show"><div><p class="eyebrow">下一场演出</p><h2>${E(next.name)}</h2><p>${E(next.venue || '地点待定')}　·　${E(next.organizer || '主办方待定')}　·　${next.items.length} 首曲目</p></div><div class="next-date">${E(next.date.slice(5).replace('-',' / '))}<small>${E(next.date.slice(0,4))}</small></div><button class="button" data-action="detail" data-id="${next.id}">查看演出 ↗</button></div>`;
   }
   content += `<div class="section-heading"><h2>${history?'演出档案':'演出安排'}</h2><span>${history?'按演出日期倒序':'按演出日期排序'}</span></div><div class="filters"><div class="search"><input id="search" aria-label="搜索演出" placeholder="搜索演出、主办方、地点…" value="${E(f.q)}"></div><select data-filter="language" aria-label="筛选语言">${options(langs,f.language,'全部分类')}</select><select data-filter="year" aria-label="筛选年份">${options(years,f.year,'全部年份')}</select>${!history?`<label class="check"><input type="checkbox" data-filter="cancelled" ${f.cancelled?'checked':''}>查看已取消</label>`:''}</div><div id="results">${eventTable(visibleEvents())}</div>`;
   return content;
@@ -337,7 +337,7 @@ function renderCalendar() {
   const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
   const selectedList = selected.length ? selected.map(e => renderAgendaRow(e)).join('') : '<p class="agenda-empty">这一天还没有安排。</p>';
   const upcomingList = upcoming.length ? upcoming.map(renderUpcomingRow).join('') : '<p class="agenda-empty">接下来暂无安排。</p>';
-  return shellHeader('日程', 'ON THE CALENDAR', '排练、集合与接下来的每一场安排。演出日程会自动同步到日历。', '<button class="button" data-action="cal-today">回到今天</button><button class="button primary" data-action="new-schedule">＋ 新增日程</button>') +
+  return shellHeader('日程', '', '排练与行程；演出日程自动同步。', '<button class="button" data-action="cal-today">回到今天</button><button class="button primary" data-action="new-schedule">＋ 新增日程</button>') +
     `<div class="calendar-layout">
       <section class="cal-panel" aria-label="月历">
         <div class="cal-toolbar">
@@ -349,11 +349,11 @@ function renderCalendar() {
       </section>
       <aside class="agenda-panel">
         <section class="agenda-card">
-          <div class="agenda-head"><div><p class="eyebrow">SELECTED DAY</p><h2>${E(dateLabel(selectedDate, selectedDate.slice(0, 4) !== today().slice(0, 4)))}</h2></div><button class="button small" type="button" data-action="new-schedule" data-date="${E(selectedDate)}">＋ 新增</button></div>
+          <div class="agenda-head"><div><h2>${E(dateLabel(selectedDate, selectedDate.slice(0, 4) !== today().slice(0, 4)))}</h2></div><button class="button small" type="button" data-action="new-schedule" data-date="${E(selectedDate)}">＋ 新增</button></div>
           <div class="agenda-list">${selectedList}</div>
         </section>
         <section class="agenda-card">
-          <div class="agenda-head"><div><p class="eyebrow">UP NEXT</p><h2>接下来</h2></div><span class="tiny muted">${upcoming.length} 项</span></div>
+          <div class="agenda-head"><div><h2>接下来</h2></div><span class="tiny muted">${upcoming.length} 项</span></div>
           <div class="agenda-list upcoming-list">${upcomingList}</div>
         </section>
       </aside>
@@ -366,7 +366,7 @@ async function openSchedule(id, datePrefill) {
   if (id && !record) { await refresh(); toast('日程已不存在，已刷新'); return; }
   draft = record ? structuredClone(record) : {date: datePrefill || selectedDate || today(), time: '', title: '', kind: '排练', location: '', note: ''};
   draft.generation = state.generation; dialogKind = 'schedule'; dirty = false; editor.className = 'narrow';
-  $('#editor-content').innerHTML = `<form id="schedule-form">${editorHeader(record ? '编辑日程' : '新增日程', '日程仅乐队内部可见，不会同步到公开官网。')}<div class="editor-body"><div class="form-error" role="alert"></div><div class="form-grid">
+  $('#editor-content').innerHTML = `<form id="schedule-form">${editorHeader(record ? '编辑日程' : '新增日程', '仅内部可见，不会同步到官网。')}<div class="editor-body"><div class="form-error" role="alert"></div><div class="form-grid">
     <label class="field full">标题<input name="title" required maxlength="200" placeholder="例如：周五排练 / Livehouse 踩点" value="${E(draft.title)}" autofocus></label>
     <label class="field">日期<input type="date" name="date" required value="${E(draft.date)}"></label>
     <label class="field">时间（可选）<input type="time" name="time" value="${E(draft.time)}"></label>
@@ -426,21 +426,21 @@ function fileCrumbsHTML() {
 }
 function filesGridHTML(entries) {
   if (!entries.length) return filesState.query
-    ? '<div class="empty files-empty"><div class="empty-icon">⌕</div><h2>没有匹配的文件</h2><p>试试其他关键词，或清空搜索。</p></div>'
-    : '<div class="empty files-empty"><div class="empty-icon">◫</div><h2>这个文件夹是空的</h2><p>这里暂时没有可显示的资料。</p></div>';
+    ? '<div class="empty files-empty"><div class="empty-icon">⌕</div><h2>没有匹配的文件</h2></div>'
+    : '<div class="empty files-empty"><div class="empty-icon">◫</div><h2>空文件夹</h2></div>';
   return `<div class="file-grid">${entries.map(e => e.type === 'dir'
     ? `<button class="file-card is-dir" type="button" data-action="files-open" data-path="${E(e.path)}"><span class="file-thumb folder" aria-hidden="true"><span class="folder-glyph">▱</span></span><span class="file-name">${E(e.name)}</span><span class="file-meta">文件夹${e.count != null ? ` · ${e.count} 项` : ''}</span></button>`
     : `<button class="file-card" type="button" data-action="files-preview" data-path="${E(e.path)}"><span class="file-thumb kind-${E(e.kind)}">${e.kind === 'image' ? `<img loading="lazy" decoding="async" src="${E(fileUrl('/api/files/thumb', e))}" alt="">` : ''}<span class="file-ext-badge">${E((e.ext || 'file').toUpperCase())}</span></span><span class="file-name">${E(e.name)}</span><span class="file-meta">${E(fmtSize(e.size))} · ${E(fmtMtime(e.mtime))}</span></button>`
   ).join('')}</div>`;
 }
 function renderFiles() {
-  const header = shellHeader('资料', 'BAND ARCHIVE', '乐队的备份、设计源文件与演出资料，只读共享自 violet NAS。', '<button class="button" type="button" data-action="files-refresh">刷新</button>');
+  const header = shellHeader('资料', '', '只读访问 violet NAS 上的乐队资料。', '<button class="button" type="button" data-action="files-refresh">刷新</button>');
   const crumbs = fileCrumbsHTML();
   if (filesState.error) {
     return header + `<div class="files-panel"><div class="files-toolbar"><div class="file-crumbs" role="navigation" aria-label="文件夹路径">${crumbs}</div></div>` +
       emptyState('无法读取资料', E(filesState.error), '<div class="actions"><button class="button" type="button" data-action="files-open" data-path="">返回资料根目录</button><button class="button primary" type="button" data-action="files-refresh">重试</button></div>', '◫') + '</div>';
   }
-  if (!filesState.loaded) return header + '<div class="empty files-empty"><div class="empty-icon">◫</div><h2>正在读取资料…</h2><p>从 violet NAS 获取文件列表</p></div>';
+  if (!filesState.loaded) return header + '<div class="empty files-empty"><div class="empty-icon">◫</div><h2>正在读取…</h2></div>';
   const entries = filesFiltered();
   return header + `<div class="files-panel">
     <div class="files-toolbar">
@@ -500,19 +500,19 @@ function openFilePreview(entry) {
   }
   const dialogBox = $('#file-dialog-content');
   dialogBox.className = entry.kind === 'pdf' ? 'is-pdf' : '';
-  dialogBox.innerHTML = `<div class="file-dialog-head"><div><p class="eyebrow">${E(kindLabel)}</p><h2 id="file-dialog-title">${E(entry.name)}</h2><p class="file-dialog-meta">${E(fmtSize(entry.size))} · ${E(fmtMtime(entry.mtime))}</p></div><button type="button" class="icon-button file-dialog-close" data-action="close-file" aria-label="关闭预览">✕</button></div><div class="file-dialog-body">${body}</div><div class="file-dialog-foot"><span class="muted tiny">只读资料 · 来自 violet NAS</span><button type="button" class="button primary" data-action="files-download" data-path="${E(entry.path)}">下载文件</button></div>`;
+  dialogBox.innerHTML = `<div class="file-dialog-head"><div><h2 id="file-dialog-title">${E(entry.name)}</h2><p class="file-dialog-meta">${E(fmtSize(entry.size))} · ${E(fmtMtime(entry.mtime))}</p></div><button type="button" class="icon-button file-dialog-close" data-action="close-file" aria-label="关闭预览">✕</button></div><div class="file-dialog-body">${body}</div><div class="file-dialog-foot"><span class="muted tiny">只读 · violet NAS</span><button type="button" class="button primary" data-action="files-download" data-path="${E(entry.path)}">下载文件</button></div>`;
   if (!dlg.open) dlg.showModal();
 }
 
 function renderDetail(event) {
   const history = event.status === '已完成';
   const warnings = !history ? event.items.filter(i => i.current_status !== '可演') : [];
-  return `<button class="back-button" data-action="back">← 返回${history?'历史记录':'演出安排'}</button>` + shellHeader(E(event.name), history ? 'PERFORMANCE ARCHIVE' : 'PERFORMANCE DETAILS', `${E(event.date)}　${badge(displayStatus(event))}`, `<button class="button" data-action="export-event" data-id="${event.id}">导出 Excel</button><button class="button" data-action="copy-event" data-id="${event.id}">复制为新演出</button><button class="button primary" data-action="edit-event" data-id="${event.id}">${history?'更正记录':'编辑演出'}</button>`) +
+  return `<button class="back-button" data-action="back">← 返回${history?'历史记录':'演出安排'}</button>` + shellHeader(E(event.name), '', `${E(event.date)}　${badge(displayStatus(event))}`, `<button class="button" data-action="export-event" data-id="${event.id}">导出 Excel</button><button class="button" data-action="copy-event" data-id="${event.id}">复制为新演出</button><button class="button primary" data-action="edit-event" data-id="${event.id}">${history?'更正记录':'编辑演出'}</button>`) +
     `<div class="detail-card"><dl class="detail-meta">${[['演出日期',E(event.date)],['主办方',E(event.organizer || '待定')],['地点',E(event.venue || '待定')],['语言',tags(event.languages)],['歌单曲目',`${event.items.length} 首`],['最后保存',E(fmtSaved(event.updated_at))]].map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div>` +
     (warnings.length ? `<div class="notice">歌单中有 ${warnings.length} 首曲目处于“大饼”或“取消”状态，请在演出前核对。</div>` : '') +
     `<div class="section-heading"><h2>${history?'实际演出歌单':'演出歌单'}</h2><span>${event.items.length} 首</span></div>` +
-    (event.items.length ? `<div class="table-wrap"><table><thead><tr><th>顺序</th><th>曲目名称</th><th>版本</th><th>语言</th><th>本场备注</th>${history?'':'<th>曲目状态</th>'}</tr></thead><tbody>${event.items.map((i,n)=>`<tr><td class="muted" data-label="顺序">${String(n+1).padStart(2,'0')}</td><td data-label="曲目名称"><strong>${E(i.song.name)}</strong></td><td class="muted" data-label="版本">${E(i.song.version)}</td><td data-label="语言">${tags(i.song.languages)}</td><td class="detail-note muted" data-label="本场备注">${E(i.note || '—')}</td>${history?'':`<td data-label="曲目状态">${badge(i.current_status)}</td>`}</tr>`).join('')}</tbody></table></div>` : emptyState('歌单还在等待第一首歌', '点击“编辑演出”，从曲库添加曲目。')) +
-    (history ? '<p class="history-note">显示演出归档时的曲目信息。之后修改曲库不会改变这份记录。</p>' : '') +
+    (event.items.length ? `<div class="table-wrap"><table><thead><tr><th>顺序</th><th>曲目名称</th><th>版本</th><th>语言</th><th>本场备注</th>${history?'':'<th>曲目状态</th>'}</tr></thead><tbody>${event.items.map((i,n)=>`<tr><td class="muted" data-label="顺序">${String(n+1).padStart(2,'0')}</td><td data-label="曲目名称"><strong>${E(i.song.name)}</strong></td><td class="muted" data-label="版本">${E(i.song.version)}</td><td data-label="语言">${tags(i.song.languages)}</td><td class="detail-note muted" data-label="本场备注">${E(i.note || '—')}</td>${history?'':`<td data-label="曲目状态">${badge(i.current_status)}</td>`}</tr>`).join('')}</tbody></table></div>` : emptyState('歌单为空', '点击“编辑演出”添加曲目。')) +
+    (history ? '<p class="history-note">归档时的曲目快照，不受之后曲库修改影响。</p>' : '') +
     `<div class="section-heading actions"><button class="button small danger" data-action="delete-event" data-id="${event.id}">删除${history?'历史记录':'演出'}</button>${event.status==='计划中'?`<button class="button primary" data-action="complete-event" data-id="${event.id}">核对歌单并完成演出</button>`:''}</div>`;
 }
 
@@ -527,7 +527,7 @@ function render() {
   const filesCount = $('#files-count');
   if (filesCount) filesCount.textContent = filesState.loaded ? filesState.entries.length : (filesState.loading ? '…' : '0');
   $$('nav button').forEach(b=>{const active=b.dataset.view===view;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
-  $('#breadcrumb').textContent = `工作空间 / ${{upcoming:'未来演出',calendar:'日程',songs:'曲库',history:'历史记录',wishlist:'愿望单',files:'资料'}[view]}${detailId?' / 演出详情':''}`;
+  $('#breadcrumb').textContent = `${{upcoming:'未来演出',calendar:'日程',songs:'曲库',history:'历史记录',wishlist:'愿望单',files:'资料'}[view]}${detailId?' / 演出详情':''}`;
   const event = detailId && eventById(detailId);
   if (!event) detailId = null;
   $('#content').innerHTML = event ? renderDetail(event) : view === 'songs' ? renderSongs() : view === 'wishlist' ? renderWishes() : view === 'calendar' ? renderCalendar() : view === 'files' ? renderFiles() : renderEvents();
@@ -545,7 +545,7 @@ function openSong(id) {
   draft.generation = state.generation;
   dialogKind = 'song'; dirty = false;
   editor.className = 'narrow';
-  $('#editor-content').innerHTML = `<form id="song-form">${editorHeader(song?'编辑曲目':'新增曲目','同一首歌的不同版本，请分别添加。')}<div class="editor-body"><div class="form-error" role="alert"></div><div class="form-grid"><label class="field full">曲目名称 <input name="name" required maxlength="200" placeholder="例如：晴天" value="${E(draft.name)}" autofocus></label><label class="field">版本<input name="version" maxlength="200" placeholder="原版 / Acoustic 版" value="${E(draft.version)}"></label><label class="field">状态<select name="status">${['可演','大饼','取消'].map(s=>`<option ${s===draft.status?'selected':''}>${s}</option>`).join('')}</select></label><label class="field full">语言${languageSelect(draft.languages)}</label></div></div><div class="editor-footer"><div>${song?`<button type="button" class="button small danger" data-action="delete-song" data-id="${song.id}">删除曲目</button>`:''}</div><div class="actions"><button type="button" class="button" data-action="close-editor">取消</button><button class="button primary" type="submit">保存曲目</button></div></div></form>`;
+  $('#editor-content').innerHTML = `<form id="song-form">${editorHeader(song?'编辑曲目':'新增曲目','同一首歌的不同版本请分别添加。')}<div class="editor-body"><div class="form-error" role="alert"></div><div class="form-grid"><label class="field full">曲目名称 <input name="name" required maxlength="200" placeholder="例如：晴天" value="${E(draft.name)}" autofocus></label><label class="field">版本<input name="version" maxlength="200" placeholder="原版 / Acoustic 版" value="${E(draft.version)}"></label><label class="field">状态<select name="status">${['可演','大饼','取消'].map(s=>`<option ${s===draft.status?'selected':''}>${s}</option>`).join('')}</select></label><label class="field full">语言${languageSelect(draft.languages)}</label></div></div><div class="editor-footer"><div>${song?`<button type="button" class="button small danger" data-action="delete-song" data-id="${song.id}">删除曲目</button>`:''}</div><div class="actions"><button type="button" class="button" data-action="close-editor">取消</button><button class="button primary" type="submit">保存曲目</button></div></div></form>`;
   editor.showModal();
 }
 
@@ -563,7 +563,7 @@ function openEvent(id, {history=false, copy=false, complete=false} = {}) {
   editor.className = '';
   const archived = draft.status === '已完成';
   const title = copy ? '复制为新演出' : complete ? '核对实际歌单' : original ? archived?'更正历史记录':'编辑演出' : history?'补录历史演出':'新建演出';
-  $('#editor-content').innerHTML = `<form id="event-form">${editorHeader(title,archived?'保存实际演出的信息、顺序与备注。':'先安排演出信息，再从曲库编排歌单。')}<div class="editor-body"><div class="form-error" role="alert"></div>${copy?'<div class="notice info">已复制可用曲目及备注。请填写新日期；已取消曲目未加入新歌单。</div>':''}${complete?'<div class="notice">请移除临时取消的曲目，调整实际顺序。确认后点击“完成并归档”。</div>':''}<div class="form-grid"><label class="field">演出名字<input name="name" required maxlength="200" placeholder="例如：秋日专场" value="${E(draft.name)}" autofocus></label><label class="field">演出日期<input type="date" name="date" required value="${E(draft.date)}" ${archived?'max="'+today()+'"':''}></label><label class="field">主办方<input name="organizer" maxlength="500" placeholder="可先留空，之后补充" value="${E(draft.organizer)}"></label><label class="field">地点<input name="venue" maxlength="500" placeholder="场地名称 / 地址" value="${E(draft.venue)}"></label><label class="field">语言${languageSelect(draft.languages)}</label><label class="field">演出状态<select name="status" ${archived?'disabled':''}>${(archived?['已完成']:['计划中','已取消']).map(s=>`<option ${s===draft.status?'selected':''}>${s}</option>`).join('')}</select></label></div><div class="composer"><section><h3>从曲库选曲</h3><div class="search"><input id="picker-search" aria-label="搜索歌单候选曲目" placeholder="搜索名称、版本…"></div><label class="check"><input id="picker-all" type="checkbox" ${archived?'checked':''}>${archived?'显示全部曲目':'包含大饼'}</label><div id="picker-list" class="picker-list"></div></section><section><h3>${archived||complete?'实际演出歌单':'演出歌单'}<span class="count-label" id="setlist-count"></span></h3><div id="setlist"></div></section></div></div><div class="editor-footer"><span class="muted tiny">${archived?'历史更正只影响本场记录':'保存后可随时继续调整'}</span><div class="actions"><button type="button" class="button" data-action="close-editor">取消</button><button type="submit" class="button ${complete?'':'primary'}" value="save">${archived?'保存历史记录':'保存演出'}</button>${!archived&&draft.status==='计划中'?'<button type="submit" class="button '+(complete?'primary':'')+'" value="complete">完成并归档</button>':''}</div></div></form>`;
+  $('#editor-content').innerHTML = `<form id="event-form">${editorHeader(title,archived?'保存实际演出的信息、顺序与备注。':'填写演出信息并编排歌单。')}<div class="editor-body"><div class="form-error" role="alert"></div>${copy?'<div class="notice info">已复制曲目与备注，请填写新日期；已取消曲目不加入。</div>':''}${complete?'<div class="notice">移除临时取消的曲目并调整顺序，然后点击“完成并归档”。</div>':''}<div class="form-grid"><label class="field">演出名字<input name="name" required maxlength="200" placeholder="例如：秋日专场" value="${E(draft.name)}" autofocus></label><label class="field">演出日期<input type="date" name="date" required value="${E(draft.date)}" ${archived?'max="'+today()+'"':''}></label><label class="field">主办方<input name="organizer" maxlength="500" placeholder="可先留空，之后补充" value="${E(draft.organizer)}"></label><label class="field">地点<input name="venue" maxlength="500" placeholder="场地名称 / 地址" value="${E(draft.venue)}"></label><label class="field">语言${languageSelect(draft.languages)}</label><label class="field">演出状态<select name="status" ${archived?'disabled':''}>${(archived?['已完成']:['计划中','已取消']).map(s=>`<option ${s===draft.status?'selected':''}>${s}</option>`).join('')}</select></label></div><div class="composer"><section><h3>从曲库选曲</h3><div class="search"><input id="picker-search" aria-label="搜索歌单候选曲目" placeholder="搜索名称、版本…"></div><label class="check"><input id="picker-all" type="checkbox" ${archived?'checked':''}>${archived?'显示全部曲目':'包含大饼'}</label><div id="picker-list" class="picker-list"></div></section><section><h3>${archived||complete?'实际演出歌单':'演出歌单'}<span class="count-label" id="setlist-count"></span></h3><div id="setlist"></div></section></div></div><div class="editor-footer"><span class="muted tiny">${archived?'历史更正只影响本场记录':'保存后可随时继续调整'}</span><div class="actions"><button type="button" class="button" data-action="close-editor">取消</button><button type="submit" class="button ${complete?'':'primary'}" value="save">${archived?'保存历史记录':'保存演出'}</button>${!archived&&draft.status==='计划中'?'<button type="submit" class="button '+(complete?'primary':'')+'" value="complete">完成并归档</button>':''}</div></div></form>`;
   renderPicker(); renderSetlist();
   editor.showModal();
 }
@@ -633,7 +633,7 @@ async function saveForm(event) {
 function openBackup() {
   if (readonly) return;
   dialogKind = 'backup'; dirty = false; editor.className='narrow';
-  $('#editor-content').innerHTML = `${editorHeader('备份与恢复','备份包含当前乐队的全部曲目、演出、历史歌单、愿望单与日程。')}<div class="editor-body"><section class="backup-section"><h3>保存完整备份</h3><p>下载网页版 JSON 备份，建议另存到移动硬盘或云盘。Excel 用于分享歌单，数据库备份用于恢复全部内容。</p><div class="actions"><button class="button primary" data-action="download-backup">下载备份</button></div></section><section class="backup-section"><h3>从备份恢复</h3><p>恢复会替换当前乐队的数据。应用会在数据库中保留最近一次恢复前的备份。</p><input class="file-input" id="restore-file" type="file" accept=".json,application/json" aria-label="选择数据库备份"><div class="actions"><button class="button danger" data-action="restore">恢复所选备份</button><button class="button" data-action="previous-backup">下载最近一次恢复前的备份</button></div></section><p class="muted tiny">数据保存在云端。旧版 JSON 备份不包含愿望单或日程，恢复时会保留现有内容。网页版使用 JSON 备份；本地版的 SQLite 备份需要转换后导入。</p></div><div class="editor-footer"><span></span><button class="button" data-action="close-editor">完成</button></div>`;
+  $('#editor-content').innerHTML = `${editorHeader('备份与恢复','包含曲目、演出、历史歌单、愿望单与日程。')}<div class="editor-body"><section class="backup-section"><h3>保存完整备份</h3><p>下载 JSON 备份用于恢复全部数据；Excel 仅用于分享歌单。</p><div class="actions"><button class="button primary" data-action="download-backup">下载备份</button></div></section><section class="backup-section"><h3>从备份恢复</h3><p>恢复会替换当前数据，并保留最近一次恢复前的备份。旧备份缺少愿望单或日程时，会保留现有内容。</p><input class="file-input" id="restore-file" type="file" accept=".json,application/json" aria-label="选择数据库备份"><div class="actions"><button class="button danger" data-action="restore">恢复所选备份</button><button class="button" data-action="previous-backup">下载最近一次恢复前的备份</button></div></section><p class="muted tiny">仅支持网页版导出的 JSON 备份。</p></div><div class="editor-footer"><span></span><button class="button" data-action="close-editor">完成</button></div>`;
   editor.showModal();
 }
 
